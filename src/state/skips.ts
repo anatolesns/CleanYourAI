@@ -48,5 +48,7 @@ export function isSkipped(
 ): boolean {
   if (entry === undefined) return false;
   const age = now.getTime() - new Date(entry.at).getTime();
-  return age < skipDays * DAY_MS && item.sizeBytes < entry.sizeBytes * GROWTH_FACTOR;
+  const grown =
+    item.sizeBytes >= entry.sizeBytes * GROWTH_FACTOR && item.sizeBytes > entry.sizeBytes;
+  return age < skipDays * DAY_MS && !grown;
 }

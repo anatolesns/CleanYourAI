@@ -50,4 +50,11 @@ describe('skips', () => {
     expect(isSkipped(entry, item(149), day(1), 30)).toBe(true);
     expect(isSkipped(entry, item(150), day(1), 30)).toBe(false);
   });
+
+  it('a zero-size skip keeps hiding the item while it stays empty', () => {
+    const entry = { at: '2026-01-01T00:00:00.000Z', sizeBytes: 0 };
+    const now = new Date('2026-01-02T00:00:00.000Z');
+    expect(isSkipped(entry, item(0), now, 30)).toBe(true);
+    expect(isSkipped(entry, item(1), now, 30)).toBe(false);
+  });
 });

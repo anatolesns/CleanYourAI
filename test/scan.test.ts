@@ -1,4 +1,5 @@
-import { mkdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { chmod, mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../src/core/config.js';
@@ -92,7 +93,7 @@ describe('scan', () => {
     const byPath = Object.fromEntries(items.map((i) => [i.path, i]));
     expect(byPath[orphan]?.kind).toBe('session-dir');
     expect(byPath[orphan]?.verdict).toBe('safe');
-    expect(byPath[orphan]?.evidence).toHaveLength(1);
+    expect(byPath[orphan]?.evidence[0]?.check).toBe('cwd');
     expect(byPath[unknown]?.verdict).toBe('check');
     expect(byPath[attached]).toBeUndefined();
     expect(byPath[pushed]?.sessionDirs).toEqual([attached]);
@@ -186,5 +187,108 @@ describe('scan', () => {
     expect(one?.path).toBe(pushed);
     expect(calls.some((c) => c[0] === 'git' && c[1] === 'fetch')).toBe(false);
     expect(await scanOne(ctx, 'nope', { offline: true })).toBeNull();
+  });
+
+  it('session dir in use is keep, with memory noted and still safe when idle', async () => {
+    const { ctx } = await setup();
+    const dir = await session(ctx.paths.projectsDir, '-gone', '/nonexistent/gone');
+    await mkdir(join(dir, 'memory'));
+    await writeFile(join(dir, 'memory', 'a.md'), 'm');
+    await writeFile(join(dir, 'memory', 'b.md'), 'm');
+    const idle = (await scan(ctx, { offline: true })).items.find((i) => i.path === dir);
+    expect(idle?.verdict).toBe('safe');
+    expect(idle?.evidence.find((e) => e.check === 'memory')).toEqual({
+      check: 'memory',
+      status: 'ok',
+      detail: '2 memory files, will be kept',
+    });
+    const child = spawn('sleep', ['30'], { cwd: dir });
+    try {
+      const busy = (await scan(ctx, { offline: true })).items.find((i) => i.path === dir);
+      expect(busy?.verdict).toBe('keep');
+      expect(busy?.evidence.find((e) => e.check === 'in-use')?.status).toBe('fail');
+    } finally {
+      child.kill();
+    }
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    'an unreadable cwd parent is check with unknown evidence, not orphan',
+    async () => {
+      const { ctx, root } = await setup();
+      const locked = join(root, 'locked');
+      await mkdir(join(locked, 'child'), { recursive: true });
+      const dir = await session(ctx.paths.projectsDir, '-locked', join(locked, 'child'));
+      await chmod(locked, 0);
+      try {
+        const item = (await scan(ctx, { offline: true })).items.find((i) => i.path === dir);
+        expect(item?.verdict).toBe('check');
+        expect(item?.evidence[0]?.status).toBe('unknown');
+      } finally {
+        await chmod(locked, 0o755);
+      }
+    },
+  );
+
+  it('a recent attached session keeps an otherwise idle worktree from being safe', async () => {
+    const { ctx, root } = await setup();
+    const { pushed } = await repoWithWorktrees(ctx.paths.projectsDir, root);
+    const dir = await session(ctx.paths.projectsDir, '-pushed', pushed);
+    const recent = new Date(NOW.getTime() - 3600_000);
+    await utimes(join(dir, 's.jsonl'), recent, recent);
+    const item = (await scan(ctx, { offline: true })).items.find((i) => i.path === pushed);
+    expect(item?.verdict).toBe('check');
+    expect(item?.lastUsed).toBe(recent.toISOString());
+  });
+
+  it('a worktree in use by a process is keep', async () => {
+    const { ctx, root } = await setup();
+    const { pushed } = await repoWithWorktrees(ctx.paths.projectsDir, root);
+    const child = spawn('sleep', ['30'], { cwd: pushed });
+    try {
+      const item = (await scan(ctx, { offline: true })).items.find((i) => i.path === pushed);
+      expect(item?.verdict).toBe('keep');
+    } finally {
+      child.kill();
+    }
+  });
+
+  it('git temp files use a 1 hour limit', async () => {
+    const { ctx, root } = await setup();
+    const repo = await makeRepo(root);
+    await session(ctx.paths.projectsDir, '-main', repo.main);
+    const objects = join(repo.main, '.git', 'objects');
+    const young = join(objects, 'tmp_pack_young');
+    const old = join(objects, 'tmp_pack_old');
+    await writeFile(young, 'x');
+    await writeFile(old, 'x');
+    await utimes(young, new Date(NOW.getTime() - 1800_000), new Date(NOW.getTime() - 1800_000));
+    await utimes(old, new Date(NOW.getTime() - 7200_000), new Date(NOW.getTime() - 7200_000));
+    const { items } = await scan(ctx, { offline: true });
+    expect(items.find((i) => i.path === young)?.verdict).toBe('check');
+    expect(items.find((i) => i.path === old)?.verdict).toBe('safe');
+  });
+
+  it('claude-aged and claude-tmp items switch to safe around 30 days', async () => {
+    const { ctx } = await setup();
+    const day = 24 * 3600_000;
+    const at = async (path: string, days: number) => {
+      await mkdir(path, { recursive: true });
+      await writeFile(join(path, 'f'), 'x');
+      const t = new Date(NOW.getTime() - days * day);
+      await utimes(join(path, 'f'), t, t);
+      await utimes(path, t, t);
+    };
+    const agedOld = join(ctx.paths.claudeDir, 'debug', 'old');
+    const agedNew = join(ctx.paths.claudeDir, 'debug', 'new');
+    const tmpOld = join(ctx.paths.tmpRoots[0] ?? '', 'claude-old');
+    const tmpNew = join(ctx.paths.tmpRoots[0] ?? '', 'claude-new');
+    await Promise.all([at(agedOld, 31), at(agedNew, 29), at(tmpOld, 31), at(tmpNew, 29)]);
+    const { items } = await scan(ctx, { offline: true });
+    const verdict = (p: string) => items.find((i) => i.path === p)?.verdict;
+    expect([verdict(agedOld), verdict(agedNew)]).toEqual(['safe', 'check']);
+    expect([verdict(tmpOld), verdict(tmpNew)]).toEqual(['safe', 'check']);
+    expect(items.find((i) => i.path === agedOld)?.kind).toBe('claude-aged');
+    expect(items.find((i) => i.path === tmpOld)?.kind).toBe('claude-tmp');
   });
 });

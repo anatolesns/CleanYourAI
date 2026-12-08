@@ -14,7 +14,7 @@ import { fetchRepo, inspectWorktree, lastFetchAt, listWorktrees } from './git/in
 import { forgeStatus, type ForgeStatus } from './git/forge.js';
 import { pathsInUse } from './platform/linux.js';
 import { loadSkips, isSkipped } from './state/skips.js';
-import { agedVerdict } from './verdict/aged.js';
+import { agedVerdict, inUseEvidence } from './verdict/aged.js';
 import { worktreeVerdict } from './verdict/worktree.js';
 
 export interface ScanResult {
@@ -33,6 +33,7 @@ type Plan = {
   lastUsed: Date | null;
   mainClone?: boolean;
   session?: SessionDir;
+  cwdError?: string;
 };
 
 const CONCURRENCY = 4;
@@ -54,6 +55,18 @@ async function mapLimit<T, R>(list: T[], fn: (x: T) => Promise<R>): Promise<R[]>
 const real = (p: string): Promise<string> => realpath(p).catch(() => p);
 const isDir = async (p: string): Promise<boolean> =>
   (await stat(p).catch(() => null))?.isDirectory() === true;
+
+async function missingOrError(p: string): Promise<{ missing: boolean; error?: string }> {
+  try {
+    await stat(p);
+    return { missing: false };
+  } catch (e) {
+    const code = typeof e === 'object' && e !== null && 'code' in e ? String(e.code) : 'unknown';
+    return code === 'ENOENT' || code === 'ENOTDIR'
+      ? { missing: true }
+      : { missing: false, error: code };
+  }
+}
 
 async function gitKind(path: string): Promise<'main' | 'linked' | null> {
   const s = await stat(join(path, '.git')).catch(() => null);
@@ -116,8 +129,15 @@ async function plan(
   }
   for (const c of [...aged, ...tmp, ...temp]) await add(c);
   for (const s of sessions) {
-    if (s.cwd === null || !(await isDir(s.cwd)))
-      await add({ kind: 'session-dir', path: s.dir, lastUsed: s.lastActivity, session: s });
+    const state = s.cwd === null ? { missing: true } : await missingOrError(s.cwd);
+    if (state.missing || state.error !== undefined)
+      await add({
+        kind: 'session-dir',
+        path: s.dir,
+        lastUsed: s.lastActivity,
+        session: s,
+        ...(state.error !== undefined && { cwdError: state.error }),
+      });
   }
   return { plans, sessions, repos: [...repos].sort() };
 }
@@ -159,21 +179,40 @@ async function worktreeItem(
   };
 }
 
-function plainItem(ctx: Ctx, p: Plan, inUse: boolean) {
+function plainItem(
+  ctx: Ctx,
+  p: Plan,
+  inUse: boolean,
+): Pick<Item, 'verdict' | 'evidence' | 'lastUsed'> {
   let verdict: Verdict;
   let evidence: Evidence[];
   if (p.session !== undefined) {
-    const orphan = p.session.cwd !== null;
-    verdict = orphan ? 'safe' : 'check';
+    const { cwd, memoryFiles } = p.session;
+    const orphan = cwd !== null && p.cwdError === undefined;
+    const cwdEvidence: Evidence = orphan
+      ? { check: 'cwd', status: 'ok', detail: `working directory ${cwd} no longer exists` }
+      : {
+          check: 'cwd',
+          status: 'unknown',
+          detail:
+            p.cwdError === undefined
+              ? 'working directory not recorded'
+              : `cannot check working directory ${cwd} (${p.cwdError})`,
+        };
     evidence = [
-      {
-        check: 'cwd',
-        status: orphan ? 'ok' : 'unknown',
-        detail: orphan
-          ? `working directory ${p.session.cwd} no longer exists`
-          : 'working directory not recorded',
-      },
+      cwdEvidence,
+      ...(memoryFiles.length > 0
+        ? [
+            {
+              check: 'memory',
+              status: 'ok' as const,
+              detail: `${memoryFiles.length} memory ${memoryFiles.length === 1 ? 'file' : 'files'}, will be kept`,
+            },
+          ]
+        : []),
+      inUseEvidence(inUse),
     ];
+    verdict = inUse ? 'keep' : orphan ? 'safe' : 'check';
   } else {
     ({ verdict, evidence } = agedVerdict(
       {
