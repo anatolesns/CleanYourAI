@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmod, mkdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, lutimes, mkdir, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../src/core/config.js';
@@ -316,5 +316,79 @@ describe('scan', () => {
     expect([verdict(tmpOld), verdict(tmpNew)]).toEqual(['safe', 'check']);
     expect(items.find((i) => i.path === agedOld)?.kind).toBe('claude-aged');
     expect(items.find((i) => i.path === tmpOld)?.kind).toBe('claude-tmp');
+  });
+});
+
+async function ageTree(dir: string, when: Date) {
+  for (const e of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    await lutimes(join(e.parentPath, e.name), when, when);
+  }
+  await utimes(dir, when, when);
+}
+
+describe('user-dir containing git working trees', () => {
+  const OLD = new Date(NOW.getTime() - 68 * 24 * 3600_000);
+
+  it('a user-dir holding a dirty linked worktree is keep, never safe', async () => {
+    const { ctx, root } = await setup();
+    const repo = await makeRepo(root);
+    await session(ctx.paths.projectsDir, '-main', repo.main);
+    const src = join(root, 'src');
+    const tools = join(src, 'tools');
+    await mkdir(tools, { recursive: true });
+    const wt = join(tools, 'wt');
+    await git(repo.main, 'worktree', 'add', '-q', '-b', 'wt', wt);
+    await writeFile(join(wt, 'wip.txt'), 'wip');
+    await ageTree(src, OLD);
+    ctx.settings.sources = [src];
+    const { items } = await scan(ctx, { offline: true });
+    expect(items.find((i) => i.path === wt)?.verdict).toBe('keep');
+    const dir = items.find((i) => i.path === tools);
+    expect(dir?.kind).toBe('user-dir');
+    expect(dir?.verdict).toBe('keep');
+    expect(dir?.evidence).toEqual(
+      expect.arrayContaining([
+        { check: 'git-trees', status: 'fail', detail: `contains git working trees: ${wt}` },
+        { check: 'contains-keep', status: 'fail', detail: `contains kept items: ${wt}` },
+      ]),
+    );
+    const one = await scanOne(ctx, dir?.id ?? '', { offline: true });
+    expect(one?.verdict).toBe('keep');
+  });
+
+  it('a user-dir holding a clean git working tree is check', async () => {
+    const { ctx, root } = await setup();
+    const src = join(root, 'src');
+    const proj = join(src, 'tools', 'proj');
+    await mkdir(proj, { recursive: true });
+    await git(proj, 'init', '-q');
+    await ageTree(src, OLD);
+    ctx.settings.sources = [src];
+    const { items } = await scan(ctx, { offline: true });
+    const dir = items.find((i) => i.path === join(src, 'tools'));
+    expect(dir?.verdict).toBe('check');
+    expect(dir?.evidence).toContainEqual({
+      check: 'git-trees',
+      status: 'fail',
+      detail: `contains git working trees: ${proj}`,
+    });
+  });
+
+  it('a user-dir inside a git working tree is check', async () => {
+    const { ctx, root } = await setup();
+    const repo = await makeRepo(root);
+    const docs = join(repo.main, 'docs');
+    await mkdir(docs);
+    await writeFile(join(docs, 'a.md'), 'a');
+    await ageTree(docs, OLD);
+    ctx.settings.sources = [repo.main];
+    const { items } = await scan(ctx, { offline: true });
+    const dir = items.find((i) => i.path === docs);
+    expect(dir?.verdict).toBe('check');
+    expect(dir?.evidence).toContainEqual({
+      check: 'git-trees',
+      status: 'fail',
+      detail: `inside git working tree ${repo.main}`,
+    });
   });
 });

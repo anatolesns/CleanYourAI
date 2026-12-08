@@ -1,11 +1,14 @@
 import { lstat, readdir } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { ItemKind, Paths } from '../core/types.js';
 
 export interface Candidate {
   kind: ItemKind;
   path: string;
   lastUsed: Date | null;
+  // user-dir only: nested git working trees, or the working tree it sits in
+  gitTrees?: string[];
+  insideGitTree?: string;
 }
 
 const MAX_CONCURRENT = 32;
@@ -38,9 +41,10 @@ export function isProtected(paths: Paths, p: string): boolean {
   return target.split(sep).includes('memory');
 }
 
-async function newestMtime(root: string): Promise<Date | null> {
+async function walk(root: string): Promise<{ newest: Date | null; gitTrees: string[] }> {
+  const gitTrees: string[] = [];
   const rootStat = await lstat(root).catch(() => null);
-  if (!rootStat) return null;
+  if (!rootStat) return { newest: null, gitTrees };
   let newest = rootStat.mtime;
   const dirs = rootStat.isDirectory() ? [root] : [];
   for (let dir = dirs.pop(); dir !== undefined; dir = dirs.pop()) {
@@ -52,18 +56,26 @@ async function newestMtime(root: string): Promise<Date | null> {
       );
       for (const { path, st } of stats) {
         if (!st) continue;
+        if (basename(path) === '.git') gitTrees.push(dir);
         if (st.mtime > newest) newest = st.mtime;
         if (st.isDirectory()) dirs.push(path);
       }
     }
   }
-  return newest;
+  return { newest, gitTrees: gitTrees.sort() };
 }
 
 async function toCandidates(kind: ItemKind, paths: string[]): Promise<Candidate[]> {
   return Promise.all(
-    paths.map(async (path) => ({ kind, path, lastUsed: await newestMtime(path) })),
+    paths.map(async (path) => ({ kind, path, lastUsed: (await walk(path)).newest })),
   );
+}
+
+async function enclosingGitTree(path: string): Promise<string | null> {
+  for (let d = dirname(path); ; d = dirname(d)) {
+    if ((await lstat(join(d, '.git')).catch(() => null)) !== null) return d;
+    if (d === dirname(d)) return null;
+  }
 }
 
 async function childNames(dir: string): Promise<string[]> {
@@ -134,5 +146,20 @@ export async function detectUserSourceDirs(sources: string[], paths: Paths): Pro
       if (e.isDirectory()) found.push(join(source, e.name));
     }
   }
-  return toCandidates('user-dir', found.filter((p) => !isProtected(paths, p)).sort());
+  return Promise.all(
+    found
+      .filter((p) => !isProtected(paths, p))
+      .sort()
+      .map(async (path): Promise<Candidate> => {
+        const { newest, gitTrees } = await walk(path);
+        const inside = await enclosingGitTree(path);
+        return {
+          kind: 'user-dir',
+          path,
+          lastUsed: newest,
+          ...(gitTrees.length > 0 && { gitTrees }),
+          ...(inside !== null && { insideGitTree: inside }),
+        };
+      }),
+  );
 }

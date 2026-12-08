@@ -463,4 +463,25 @@ describe('clean', () => {
     );
     expect(index[0]).toMatchObject({ originalDirs: [mainSession], pinnedMemory: true });
   });
+
+  it('never cleans a user-dir holding a dirty worktree, even when old', async () => {
+    const { ctx, root, repo } = await setup();
+    const tools = join(root, 'src', 'tools');
+    await mkdir(tools, { recursive: true });
+    const wt = join(tools, 'wt');
+    await git(repo.main, 'worktree', 'add', '-q', '-b', 'wt', wt);
+    await writeFile(join(wt, 'wip.txt'), 'wip');
+    const old = new Date(NOW.getTime() - 68 * 24 * 3600_000);
+    for (const p of [join(wt, 'wip.txt'), join(wt, 'README.md'), wt, tools])
+      await utimes(p, old, old);
+    ctx.settings.sources = [join(root, 'src')];
+    const all = await planClean(ctx, 'all-safe', { offline: true });
+    expect(all.steps.map((s) => s.item.path)).not.toContain(tools);
+    const id = await idOf(ctx, tools);
+    const plan = await planClean(ctx, [id], { offline: true });
+    expect(plan.steps).toEqual([]);
+    expect(plan.refused).toEqual([
+      { id, reason: expect.stringContaining(`contains kept items: ${wt}`) },
+    ]);
+  });
 });

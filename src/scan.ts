@@ -1,5 +1,5 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { diskUsage } from './core/size.js';
 import { itemId } from './core/ids.js';
 import type { Ctx, Evidence, Item, ItemKind, Verdict, WorktreeInfo } from './core/types.js';
@@ -35,6 +35,8 @@ type Plan = {
   mainClone?: boolean;
   session?: SessionDir;
   cwdError?: string;
+  gitTrees?: string[];
+  insideGitTree?: string;
 };
 
 const CONCURRENCY = 4;
@@ -52,6 +54,8 @@ async function mapLimit<T, R>(list: T[], fn: (x: T) => Promise<R>): Promise<R[]>
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, list.length) }, worker));
   return out;
 }
+
+const inside = (path: string, dir: string): boolean => path.startsWith(dir + sep);
 
 const real = (p: string): Promise<string> => realpath(p).catch(() => p);
 const isDir = async (p: string): Promise<boolean> =>
@@ -224,13 +228,62 @@ function plainItem(
       },
       ctx.now(),
     ));
+    // A plain folder holding git work is never judged on age alone
+    const trees: Evidence[] = [
+      ...(p.gitTrees === undefined
+        ? []
+        : [
+            {
+              check: 'git-trees',
+              status: 'fail' as const,
+              detail: `contains git working trees: ${p.gitTrees.join(', ')}`,
+            },
+          ]),
+      ...(p.insideGitTree === undefined
+        ? []
+        : [
+            {
+              check: 'git-trees',
+              status: 'fail' as const,
+              detail: `inside git working tree ${p.insideGitTree}`,
+            },
+          ]),
+    ];
+    evidence = [...trees, ...evidence];
+    if (trees.length > 0 && verdict === 'safe') verdict = 'check';
   }
   return { verdict, evidence, lastUsed: p.lastUsed?.toISOString() ?? null };
 }
 
+// A user-dir is kept when any item found inside it is kept
+function keepContainers(items: Item[]): Item[] {
+  return items.map((i) => {
+    if (i.kind !== 'user-dir') return i;
+    const kept = items.filter((o) => o.verdict === 'keep' && inside(o.path, i.path));
+    if (kept.length === 0) return i;
+    return {
+      ...i,
+      verdict: 'keep',
+      evidence: [
+        ...i.evidence,
+        {
+          check: 'contains-keep',
+          status: 'fail',
+          detail: `contains kept items: ${kept.map((o) => o.path).join(', ')}`,
+        },
+      ],
+    };
+  });
+}
+
 async function build(ctx: Ctx, opts: { offline: boolean; fetch: boolean; onlyId?: string }) {
   const found = await plan(ctx, opts.fetch);
-  const plans = found.plans.filter((p) => opts.onlyId === undefined || p.id === opts.onlyId);
+  const selected = found.plans.filter((p) => opts.onlyId === undefined || p.id === opts.onlyId);
+  const containers = selected.filter((p) => p.kind === 'user-dir').map((p) => p.path);
+  // Items inside a selected user-dir are needed to judge it
+  const plans = found.plans.filter(
+    (p) => selected.includes(p) || containers.some((c) => inside(p.path, c)),
+  );
   const used = await pathsInUse(plans.map((p) => p.path));
   const items = await mapLimit(plans, async (p): Promise<Item> => {
     const inUse = used.has(p.path);
@@ -248,7 +301,10 @@ async function build(ctx: Ctx, opts: { offline: boolean; fetch: boolean; onlyId?
       ...body,
     };
   });
-  return { items, repos: found.repos };
+  return {
+    items: keepContainers(items).filter((i) => opts.onlyId === undefined || i.id === opts.onlyId),
+    repos: found.repos,
+  };
 }
 
 export async function scan(
