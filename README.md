@@ -23,6 +23,9 @@ cya show <id>            # one item with its evidence
 cya clean <id>           # preview, then typed confirmation
 cya clean --all-safe     # every item judged safe, still previewed
 cya clean --dry-run      # show the preview and stop
+cya clean <id> --ignore-age   # clean even if used too recently (that item, that run)
+cya clean <id> --keep-files   # keep hand-made ignored files in quarantine first
+cya ui                   # full-screen interface (same as `cya` on a terminal)
 cya restore <id>         # bring back a cleaned item
 cya purge <id>           # permanently delete quarantined items
 cya purge --archives     # permanently delete session archives
@@ -30,7 +33,43 @@ cya add ~/some/folder    # scan one more folder of yours
 cya list-sources         # folders added with `add`
 cya remove <path>        # stop scanning an added folder
 cya skip <id>            # hide an item until it grows or the skip period ends
+cya rebuildable add <p>  # treat a folder name as regenerated (also: remove, list)
 ```
+
+`cya show <id>` also prints the push command for a commit that is on no remote, and the name and PID of the processes using the item. The push command is only displayed, never run.
+
+## Interactive mode
+
+Run `cya` with no arguments on a terminal, or `cya ui`. Without a terminal, `cya` with no arguments prints the help. The interface needs at least 80x16; below that it asks you to enlarge the terminal and comes back when it fits.
+
+Keys: up/down move, left/right fold and unfold a group (and switch between buttons), Space selects, Enter opens an item's actions or runs/confirms, Esc goes back or quits. Ctrl-C acts like Esc, except during a clean.
+
+Items are put in groups:
+
+- Safe now: verdict `safe`.
+- Safe in N days: `check` where the only open point is that the item was used too recently; N is the days left before the idle threshold.
+- Your call: `check` where every open point can be settled by you: used too recently, hand-made ignored files, merge request state unknown, or git trees to review.
+- Real risk: any other `check` (for example uncommitted changes, a stash, a lock, an open merge request, a commit on no remote, or a process using it). Selected one by one only.
+- Keep: verdict `keep`, never selectable.
+
+An item moves between groups when its facts change: time passes, you check online, you keep its hand-made files, or you mark a folder as rebuildable. Items under 1 MB are collapsed into one line per group. Skipped items are hidden behind a "Show N skipped items" line. Group selection is available for Safe now and Safe in N days only.
+
+Enter on an item opens its action menu. Entries depend on what blocks the item:
+
+- Keep these files and select: copy the hand-made ignored files to quarantine before the worktree is removed (same as `--keep-files`).
+- Delete anyway and select: ignore the idle age for that item and that clean (same as `--ignore-age`).
+- Check online: query the forge for the merge request state.
+- Mark `<folder>` as rebuildable: add a folder name to the rebuildable patterns.
+- Show push command: displayed, never run.
+- Show processes: the name and PID of what uses the item.
+
+Cleaning: the preview opens on Cancel; you must press right, then Enter, to delete. Each item that needs a confirmation asks it with No as the default. Esc or Ctrl-C (or SIGINT/SIGTERM) during a clean lets the current step finish and stops before the next one; a second one forces the stop.
+
+## Blockers and remedies
+
+- `--ignore-age` only tolerates a known age that is under the threshold, never an unknown last use. It applies to the listed items and that run only. It cannot be combined with `--all-safe`.
+- `--keep-files` copies the hand-made ignored files of the listed worktrees to quarantine (7 days) before the worktree is removed; if the copy fails, the worktree is not removed. The preview shows the size kept. `cya restore <id>-files` puts them back and never overwrites a file that exists. It cannot be combined with `--all-safe`.
+- `cya rebuildable add <pattern>` takes a folder name or a run of folders (`a/b`) matched literally. It refuses an empty pattern, glob characters, empty, `.` or `..` segments (so no leading or trailing `/`), segments starting with `.env`, and names that may hold secrets or agent data (`.git`, `.ssh`, names with `secret`, `credential`, `private`, `.pem`, `.key`...). Generic names such as `src`, `lib`, `docs` or `data` are accepted with a warning that they apply in every repository. `cya rebuildable list` shows each pattern as `default` or `user`.
 
 ## Verdicts
 
@@ -50,6 +89,10 @@ cya skip <id>            # hide an item until it grows or the skip period ends
 - Every `cya` command, except `--dry-run` runs and `cya restore`, first deletes the quarantine entries and archives that have expired.
 - A plain folder that holds a git working tree, or sits inside one, is never judged on its age alone: it needs your confirmation, and it is kept when anything inside it is kept. Locked worktrees are kept. A worktree that git cannot inspect is refused, never quarantined.
 - Agent memory is merged or kept pinned, never dropped. Settings, `CLAUDE.md`, skills, commands, agents, plugins and credentials are always protected.
+
+## JSON
+
+`--json` output keeps `"schemaVersion": 1`. Each item has two added fields: `group` (`now`, `soon`, `decide`, `risk` or `keep`) and `blockers`, a list of `{ check, status, text, remedies, entries?, daysLeft? }` for each check that is not ok. `remedies` lists what can settle it: `check-online`, `ignore-age`, `keep-files`, `mark-rebuildable`, `show-push`, `show-process`.
 
 ## Files
 
