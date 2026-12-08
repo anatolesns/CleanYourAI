@@ -34,7 +34,7 @@ cya skip <id>            # hide an item until it grows or the skip period ends
 
 ## Verdicts
 
-- `safe`: for a worktree, nothing of value found (pushed, clean, idle, not in use). For other items, idle and not in use.
+- `safe`: for a worktree, nothing of value found (pushed, clean, idle, not in use). For Claude session folders, working directory gone and not in use. For other items, idle and not in use.
 - `check`: something could not be verified or needs your judgment; each item is confirmed one by one.
 - `keep`: never cleaned.
 
