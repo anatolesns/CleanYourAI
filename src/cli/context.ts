@@ -31,6 +31,7 @@ export function createCli(io: Io) {
     begin,
     json: (value: unknown): void => out(JSON.stringify(value, null, 2)),
     interrupt: io.interrupt ?? processInterrupt,
+    interactive: (): boolean => io.isTTY && 'isTTY' in io.stdout && io.stdout.isTTY === true,
     code: 0,
   };
 }

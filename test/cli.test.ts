@@ -2,7 +2,7 @@ import { mkdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main, type Io } from '../src/cli/main.js';
 import { run } from '../src/core/exec.js';
 import { createInterrupt } from '../src/core/interrupt.js';
@@ -10,6 +10,17 @@ import type { Runner } from '../src/core/types.js';
 import { readJournal } from '../src/state/journal.js';
 import { quarantine } from '../src/state/quarantine.js';
 import { git, makeHome, makeRepo } from './helpers/fixtures.js';
+
+const ui = vi.hoisted(() => ({ loads: 0, runs: 0 }));
+vi.mock('../src/ui/run.js', () => {
+  ui.loads += 1;
+  return {
+    runUi: () => {
+      ui.runs += 1;
+      return Promise.resolve(0);
+    },
+  };
+});
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -484,5 +495,55 @@ describe('cli', () => {
     expect(errs.join('')).toContain('finishing the current item');
     expect(out.join('')).toMatch(/Done: 1 item\(s\)/);
     expect(out.join('')).toMatch(/Aborted \S+: interrupted/);
+  });
+});
+
+describe('cli launch of the interface', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    ui.loads = 0;
+    ui.runs = 0;
+  });
+
+  const launch = async (isTTY: boolean, stdoutTTY: boolean, ...argv: string[]) => {
+    const { io } = await setup('', isTTY);
+    const out: string[] = [];
+    const errs: string[] = [];
+    io.stdout.on('data', (c: Buffer) => out.push(c.toString()));
+    io.stderr.on('data', (c: Buffer) => errs.push(c.toString()));
+    if (stdoutTTY) Object.assign(io.stdout, { isTTY: true });
+    const fresh = await import('../src/cli/main.js');
+    const code = await fresh.main(argv, io);
+    await new Promise((r) => setImmediate(r));
+    return { code, out: out.join(''), err: errs.join('') };
+  };
+
+  it('prints help with code 0 and never loads the interface without a terminal', async () => {
+    for (const [stdin, stdout] of [
+      [false, false],
+      [true, false],
+      [false, true],
+    ] as const) {
+      const res = await launch(stdin, stdout);
+      expect(res.code).toBe(0);
+      expect(res.out).toContain('Usage: cya');
+    }
+    expect(ui.loads).toBe(0);
+  });
+
+  it('opens the interface with no argument on a terminal', async () => {
+    const res = await launch(true, true);
+    expect(res.code).toBe(0);
+    expect(res.out).not.toContain('Usage: cya');
+    expect(ui).toEqual({ loads: 1, runs: 1 });
+  });
+
+  it('cya ui refuses without a terminal and opens with one', async () => {
+    const refused = await launch(false, false, 'ui');
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain('interactive terminal');
+    expect(ui.loads).toBe(0);
+    expect((await launch(true, true, 'ui')).code).toBe(0);
+    expect(ui.runs).toBe(1);
   });
 });

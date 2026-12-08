@@ -7,6 +7,7 @@ import { registerRebuildable } from './commands/rebuildable.js';
 import { registerRestorePurge } from './commands/restore-purge.js';
 import { registerScanShow } from './commands/scan-show.js';
 import { registerSources } from './commands/sources.js';
+import { openUi, registerUi } from './commands/ui.js';
 import { createCli } from './context.js';
 
 export interface Io {
@@ -38,8 +39,14 @@ export async function main(argv: string[], io: Io): Promise<number> {
   registerRestorePurge(program, cli);
   registerSources(program, cli);
   registerRebuildable(program, cli);
+  registerUi(program, cli);
 
   try {
+    if (argv.length === 0) {
+      if (cli.interactive()) await openUi(cli);
+      else program.outputHelp();
+      return cli.code;
+    }
     await program.parseAsync(argv, { from: 'user' });
     return cli.code;
   } catch (e) {
