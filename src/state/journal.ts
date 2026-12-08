@@ -11,7 +11,12 @@ export interface JournalEntry {
   sizeBytes: number;
   verdict: Verdict | null;
   evidence: Evidence[];
-  worktree?: WorktreeInfo & { branchDeleted: boolean; rescueBranch: string | null };
+  worktree?: WorktreeInfo & {
+    branchDeleted: boolean;
+    rescueBranch: string | null;
+    // Quarantine id of the hand-made files kept before removal; absent in older journals
+    keptFiles?: string | null;
+  };
   details?: Record<string, unknown>;
 }
 

@@ -43,6 +43,7 @@ const step = (over: Partial<CleanStep> = {}): CleanStep => ({
   needsItemConfirm: false,
   ignoreAge: false,
   keepFiles: false,
+  keptBytes: 0,
   restorable: true,
   notRestored: null,
   ...over,
@@ -153,6 +154,26 @@ describe('renderPlan', () => {
     expect(used('2030-01-01T00:00:00Z')).toContain('age ignored (used 5 d ago)');
     expect(used('2030-01-05T21:00:00Z')).toContain('age ignored (used 3h ago)');
     expect(renderPlan(plan([step()]), now)).not.toContain('age ignored');
+  });
+
+  it('shows the kept files with their size and how long they stay', () => {
+    const kept = item({
+      verdict: 'check',
+      evidence: [
+        {
+          check: 'handmade-ignored',
+          status: 'fail',
+          detail: 'ignored files: .env, uploads/',
+          entries: ['.env', 'uploads/'],
+        },
+      ],
+    });
+    const text = renderPlan(plan([step({ item: kept, keepFiles: true, keptBytes: 12_000 })]));
+    expect(text).toContain('  keeps .env, uploads/ (12 kB, 7 d)');
+    expect(renderPlan(plan([step({ item: kept })]), NOW, 3)).not.toContain('keeps');
+    expect(
+      renderPlan(plan([step({ item: kept, keepFiles: true, keptBytes: 12_000 })]), NOW, 3),
+    ).toContain('(12 kB, 3 d)');
   });
 
   it('says when a memory has nowhere to merge', () => {

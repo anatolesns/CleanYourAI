@@ -1,4 +1,6 @@
 import type { CleanPlan, CleanStep } from '../actions/clean/index.js';
+import { keptEntries } from '../actions/keep-files.js';
+import { DEFAULT_SETTINGS } from '../core/config.js';
 import type { Item } from '../core/types.js';
 import type { ScanResult } from '../scan/index.js';
 import { formatElapsed } from '../verdict/aged.js';
@@ -78,7 +80,7 @@ export function renderScan(r: ScanResult, opts: { offline?: boolean } = {}): str
   return lines.join('\n');
 }
 
-function renderStep(s: CleanStep, now: Date): string[] {
+function renderStep(s: CleanStep, now: Date, quarantineDays: number): string[] {
   const { item } = s;
   const lines = [
     `${item.id}  ${size(item)}  ${s.action}  [${item.verdict}]`,
@@ -89,6 +91,10 @@ function renderStep(s: CleanStep, now: Date): string[] {
   if (s.ignoreAge && item.lastUsed !== null) {
     const ms = now.getTime() - Date.parse(item.lastUsed);
     lines.push(`  age ignored (used ${formatElapsed(ms)} ago)`);
+  }
+  if (s.keepFiles) {
+    const kept = `${formatBytes(s.keptBytes)}, ${quarantineDays} d`;
+    lines.push(`  keeps ${keptEntries(item).join(', ')} (${kept})`);
   }
   if (s.notRestored !== null)
     lines.push(`  WARNING: restore will not bring back: ${s.notRestored}`);
@@ -110,9 +116,13 @@ function renderStep(s: CleanStep, now: Date): string[] {
   return lines;
 }
 
-export function renderPlan(p: CleanPlan, now: Date = new Date()): string {
+export function renderPlan(
+  p: CleanPlan,
+  now: Date = new Date(),
+  quarantineDays: number = DEFAULT_SETTINGS.quarantineDays,
+): string {
   const lines: string[] = [];
-  for (const s of p.steps) lines.push(...renderStep(s, now), '');
+  for (const s of p.steps) lines.push(...renderStep(s, now, quarantineDays), '');
   if (p.refused.length > 0) {
     lines.push('Refused:');
     for (const r of p.refused) lines.push(`  ${r.id}: ${r.reason}`);

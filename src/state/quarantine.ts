@@ -2,12 +2,14 @@ import { cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node
 import { dirname, join } from 'node:path';
 import type { Item, Paths } from '../core/types.js';
 
-interface Manifest {
+export interface Manifest {
   id: string;
   originalPath: string;
   movedAt: string;
   expiresAt: string;
   sizeBytes: number;
+  // Kept files: paths relative to originalPath, copied under payload/
+  entries?: string[];
 }
 
 type RenameFn = (from: string, to: string) => Promise<void>;
@@ -15,6 +17,8 @@ type RenameFn = (from: string, to: string) => Promise<void>;
 const DAY_MS = 24 * 3600 * 1000;
 
 const root = (paths: Paths): string => join(paths.dataDir, 'quarantine');
+
+export const quarantineDir = (paths: Paths, id: string): string => join(root(paths), id);
 
 const exists = (p: string): Promise<boolean> =>
   lstat(p).then(
@@ -57,11 +61,13 @@ function isManifest(v: unknown): v is Manifest {
     'expiresAt' in v &&
     typeof v.expiresAt === 'string' &&
     'sizeBytes' in v &&
-    typeof v.sizeBytes === 'number'
+    typeof v.sizeBytes === 'number' &&
+    (!('entries' in v) ||
+      (Array.isArray(v.entries) && v.entries.every((e) => typeof e === 'string')))
   );
 }
 
-async function readManifest(paths: Paths, id: string): Promise<Manifest | null> {
+export async function readManifest(paths: Paths, id: string): Promise<Manifest | null> {
   try {
     const data: unknown = JSON.parse(
       await readFile(join(root(paths), id, 'manifest.json'), 'utf8'),
@@ -98,7 +104,7 @@ export async function quarantine(
   }
 }
 
-async function writeManifest(dir: string, manifest: Manifest): Promise<void> {
+export async function writeManifest(dir: string, manifest: Manifest): Promise<void> {
   const tmp = join(dir, 'manifest.json.tmp');
   await writeFile(tmp, `${JSON.stringify(manifest, null, 2)}\n`);
   await rename(tmp, join(dir, 'manifest.json'));
@@ -111,6 +117,9 @@ export async function restoreQuarantined(
 ): Promise<string> {
   const manifest = await readManifest(paths, id);
   if (manifest === null) throw new Error(`Nothing in quarantine for ${id}`);
+  if (manifest.entries !== undefined) {
+    throw new Error(`${id} holds kept files of ${manifest.originalPath}: restore that worktree`);
+  }
   const dest = manifest.originalPath;
   const payload = join(root(paths), id, 'payload');
   if (!(await exists(payload))) throw new Error(`Quarantined payload for ${id} is missing`);

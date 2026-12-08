@@ -168,6 +168,35 @@ describe('cli', () => {
     expect(await exists(aged)).toBe(true);
   });
 
+  it('clean --keep-files with --all-safe is a usage error', async () => {
+    const { call, home } = await setup('y\n');
+    const aged = await agedFolder(home.paths.claudeDir);
+    const res = await call('clean', '--all-safe', '--keep-files', '--offline');
+    expect(res.code).toBe(1);
+    expect(res.err).toContain('--keep-files needs item ids, not --all-safe');
+    expect(await exists(aged)).toBe(true);
+  });
+
+  it('clean --keep-files previews the kept files of a worktree', async () => {
+    const { call, home } = await setup();
+    const repo = await makeRepo(dirname(home.paths.home));
+    const sessions = join(home.paths.projectsDir, '-main');
+    await mkdir(sessions, { recursive: true });
+    await writeFile(join(sessions, 's.jsonl'), `${JSON.stringify({ cwd: repo.main })}\n`);
+    const wt = await repo.addWorktree('envy');
+    await writeFile(join(wt, '.gitignore'), '.env\n');
+    await git(wt, 'add', '.');
+    await git(wt, 'commit', '-q', '-m', 'ignore');
+    await git(wt, 'push', '-q', '-u', 'origin', 'envy');
+    await writeFile(join(wt, '.env'), 'SECRET=1');
+    const items = JSON.parse((await call('scan', '--offline', '--json')).out).items;
+    const id = items.find((i: { path: string }) => i.path === wt).id;
+    const res = await call('clean', '--offline', '--dry-run', '--keep-files', id);
+    expect(res.out).toMatch(/keeps \.env \(\d+(\.\d)? kB, 7 d\)/);
+    expect(res.out).not.toContain('restore will not bring back');
+    expect(res.code).toBe(0);
+  });
+
   it('a keep item passed to clean is refused and nothing runs', async () => {
     const { call, home } = await setup('y\n');
     const busy = await agedFolder(home.paths.claudeDir);

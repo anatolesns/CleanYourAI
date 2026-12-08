@@ -6,6 +6,7 @@ import { hasArchive, restoreArchive } from '../state/archive.js';
 import { appendJournal, readJournal, type JournalEntry } from '../state/journal.js';
 import { listQuarantine, restoreQuarantined } from '../state/quarantine.js';
 import { git, gitOk } from '../git/cmd.js';
+import { restoreKeptFiles } from './keep-files.js';
 
 type WorktreeRestore = NonNullable<JournalEntry['worktree']>;
 
@@ -80,6 +81,19 @@ export async function restore(ctx: Ctx, id: string): Promise<string> {
       return addWorktree(ctx, last.path, last.worktree);
     }
     return null;
+  });
+  await attempt(async () => {
+    const kept = last?.action === 'remove-worktree' ? (last.worktree?.keptFiles ?? null) : null;
+    if (last === null || kept === null) return null;
+    if (!(await listQuarantine(ctx.paths)).some((q) => q.id === kept)) return null;
+    if (!(await exists(last.path))) {
+      throw new Error(`kept files stay in quarantine as ${kept}: ${last.path} is missing`);
+    }
+    const { restored: back, skipped } = await restoreKeptFiles(ctx, kept, last.path);
+    const parts = [];
+    if (back.length > 0) parts.push(`restored kept files ${back.join(', ')}`);
+    if (skipped.length > 0) parts.push(`not overwritten: ${skipped.join(', ')}`);
+    return parts.length > 0 ? parts.join('; ') : null;
   });
   await attempt(async () => {
     if (!(await hasArchive(ctx.paths, id))) return null;

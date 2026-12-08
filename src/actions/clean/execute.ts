@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { processInterrupt, type Interrupt } from '../../core/interrupt.js';
 import type { Ctx, Evidence, Item } from '../../core/types.js';
@@ -6,7 +7,8 @@ import { git, gitOk } from '../../git/cmd.js';
 import { scanOne } from '../../scan/index.js';
 import { archiveSessions } from '../../state/archive.js';
 import { appendJournal, type JournalEntry } from '../../state/journal.js';
-import { quarantine } from '../../state/quarantine.js';
+import { quarantine, quarantineDir } from '../../state/quarantine.js';
+import { keepFiles, keptEntries } from '../keep-files.js';
 import { applyMemoryMerge, planMemoryMerge } from '../memory-merge.js';
 import type { CleanPlan, CleanStep } from './plan.js';
 import {
@@ -20,9 +22,12 @@ import {
   worktreeFacts,
 } from './worktree.js';
 
-// The idle age is not compared: it only moves with the clock
-const issueKey = (e: Evidence): string =>
-  e.check === 'idle' ? `${e.check}:${e.status}` : `${e.check}:${e.status}:${e.detail}`;
+// The idle age is not compared: it only moves with the clock; listed entries in any order
+const issueKey = (e: Evidence): string => {
+  if (e.check === 'idle') return `${e.check}:${e.status}`;
+  if (e.entries !== undefined) return `${e.check}:${e.status}:${[...e.entries].sort().join('\n')}`;
+  return `${e.check}:${e.status}:${e.detail}`;
+};
 
 function recheck(step: CleanStep, fresh: Item | null): string | null {
   if (fresh === null) return 'no longer exists';
@@ -102,10 +107,33 @@ async function removeWorktree(ctx: Ctx, step: CleanStep, item: Item): Promise<st
   if (repo !== null && facts.createRescue && facts.rescueBranch !== null) {
     await gitOk(ctx.run, repo, 'branch', '--', facts.rescueBranch, wt.head);
   }
-  await mergeAndArchive(ctx, item, mergeRepo(facts));
+  // The re-check made sure these are the entries shown in the preview
+  const entries = step.keepFiles && repo !== null ? keptEntries(item) : [];
+  const kept = entries.length > 0 ? (await keepFiles(ctx, item, entries)).quarantineId : null;
+  try {
+    await mergeAndArchive(ctx, item, mergeRepo(facts));
+  } catch (err) {
+    // The worktree still holds every original: the copy is not needed
+    if (kept !== null) {
+      await rm(quarantineDir(ctx.paths, kept), { recursive: true, force: true }).catch(
+        () => undefined,
+      );
+    }
+    throw err;
+  }
   // Never `git worktree remove` a main clone; a quarantined folder stays restorable
   if (repo === null) await quarantine(ctx.paths, item, ctx.now(), ctx.settings.quarantineDays);
-  else await gitOk(ctx.run, repo, 'worktree', 'remove', '--force', '--', item.path);
+  else {
+    try {
+      await gitOk(ctx.run, repo, 'worktree', 'remove', '--force', '--', item.path);
+    } catch (err) {
+      // A failed removal may have deleted part of the worktree: the copy stays
+      if (kept === null) throw err;
+      throw new Error(`${message(err)}; the hand-made files stay in quarantine as ${kept}`, {
+        cause: err,
+      });
+    }
+  }
   let branchDeleted = false;
   // Only a branch whose tip is on a remote: a merged PR alone may miss later commits
   if (repo !== null && wt.branch !== null && step.deleteBranch && facts.onRemote) {
@@ -113,7 +141,7 @@ async function removeWorktree(ctx: Ctx, step: CleanStep, item: Item): Promise<st
     const ref = `refs/heads/${wt.branch}`;
     branchDeleted = (await git(ctx.run, repo, 'update-ref', '-d', ref, wt.head)).code === 0;
   }
-  const restoreInfo = { ...wt, branchDeleted, rescueBranch: facts.rescueBranch };
+  const restoreInfo = { ...wt, branchDeleted, rescueBranch: facts.rescueBranch, keptFiles: kept };
   try {
     await appendJournal(
       ctx.paths,
@@ -183,7 +211,10 @@ export async function executeClean(
       if (warning !== null) warnings.push({ id, reason: warning });
       done.push(id);
       if (step.action === 'quarantine') quarantinedBytes += fresh.sizeBytes;
-      else freedBytes += fresh.sizeBytes;
+      else {
+        quarantinedBytes += step.keptBytes;
+        freedBytes += Math.max(0, fresh.sizeBytes - step.keptBytes);
+      }
     } catch (err) {
       aborted.push({ id, reason: message(err) });
     }

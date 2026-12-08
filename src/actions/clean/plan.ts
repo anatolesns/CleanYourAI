@@ -2,6 +2,7 @@ import { basename } from 'node:path';
 import type { Ctx, Item } from '../../core/types.js';
 import { readSessionDirs, type SessionDir } from '../../detect/claude-projects.js';
 import { scan } from '../../scan/index.js';
+import { keptBytes, keptEntries, keptFilesId, keptInQuarantine } from '../keep-files.js';
 import { planMemoryMerge, type MergePlan } from '../memory-merge.js';
 import {
   RESCUE_PREFIX,
@@ -22,7 +23,9 @@ export interface CleanStep {
   needsItemConfirm: boolean;
   // The re-check tolerates a failing idle check: the user chose to clean it anyway
   ignoreAge: boolean;
+  // Hand-made ignored files copied to quarantine before the worktree goes
   keepFiles: boolean;
+  keptBytes: number;
   restorable: boolean;
   // What `restore` will not bring back, when the rest of the item can come back
   notRestored: string | null;
@@ -63,6 +66,7 @@ async function planStep(
     item,
     ignoreAge: option.ignoreAge === true && idle === 'fail',
     keepFiles: false,
+    keptBytes: 0,
     deleteBranch: false,
     rescueBranch: null,
     memory: null,
@@ -85,11 +89,16 @@ async function planStep(
   const handmade = facts.folder
     ? undefined
     : item.evidence.find((e) => e.check === 'handmade-ignored' && e.status !== 'ok');
-  const restorable = handmade === undefined;
+  const kept = option.keepFiles === true && handmade !== undefined ? keptEntries(item) : [];
+  if (kept.length > 0 && (await keptInQuarantine(ctx, item.id)))
+    return `kept files already in quarantine as ${keptFilesId(item.id)}`;
+  const restorable = handmade === undefined || kept.length > 0;
   return {
     ...base,
     action: facts.folder ? 'quarantine' : 'remove-worktree',
-    notRestored: handmade?.detail.replace(/^ignored files: /, '') ?? null,
+    keepFiles: kept.length > 0,
+    keptBytes: kept.length > 0 ? await keptBytes(item.path, kept) : 0,
+    notRestored: restorable ? null : (handmade?.detail.replace(/^ignored files: /, '') ?? null),
     deleteBranch:
       !facts.folder && branch !== null && !branch.startsWith(RESCUE_PREFIX) && facts.onRemote,
     rescueBranch: facts.rescueBranch,
