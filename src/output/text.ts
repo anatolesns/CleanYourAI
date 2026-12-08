@@ -1,6 +1,7 @@
 import type { CleanPlan, CleanStep } from '../actions/clean/index.js';
 import type { Item } from '../core/types.js';
 import type { ScanResult } from '../scan/index.js';
+import { pushCommand } from '../verdict/push.js';
 
 const UNITS = ['B', 'kB', 'MB', 'GB', 'TB'];
 
@@ -41,6 +42,8 @@ export function renderItem(i: Item, now: Date = new Date()): string {
   ];
   if (i.worktree?.branch != null) lines.push(`  branch:    ${i.worktree.branch}`);
   if (i.worktree?.repoPath != null) lines.push(`  repo:      ${i.worktree.repoPath}`);
+  const push = pushCommand(i);
+  if (push !== null) lines.push(`  push:      ${push}`);
   for (const dir of i.sessionDirs ?? []) lines.push(`  session:   ${dir}`);
   for (const e of i.evidence) lines.push(`  [${mark(e.status)}] ${e.check}: ${e.detail}`);
   return lines.join('\n');

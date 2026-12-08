@@ -149,3 +149,20 @@ describe('renderPlan', () => {
     expect(text).toContain('nowhere to merge');
   });
 });
+
+describe('renderItem push command', () => {
+  it('prints the push command for an unpushed worktree', () => {
+    const out = renderItem(
+      item({
+        evidence: [{ check: 'pushed', status: 'fail', detail: 'not on any remote branch' }],
+        worktree: { repoPath: '/r', remoteUrl: null, branch: 'b', head: 'abc' },
+      }),
+      NOW,
+    );
+    expect(out).toContain("  push:      git -C '/home/u/work/feat' push -u origin b");
+  });
+
+  it('prints nothing when the commit is pushed', () => {
+    expect(renderItem(item(), NOW)).not.toContain('push:');
+  });
+});

@@ -1,4 +1,4 @@
-import { readdir, readlink, realpath, rm } from 'node:fs/promises';
+import { readdir, readFile, readlink, realpath, rm } from 'node:fs/promises';
 import type { Runner } from '../core/types.js';
 
 const CONCURRENCY = 64;
@@ -14,11 +14,13 @@ async function procLinks(pid: string): Promise<string[]> {
   return targets.filter((t): t is string => t !== null);
 }
 
-export async function pathsInUse(candidates: string[]): Promise<Set<string>> {
+export type ProcessUse = { pid: number; name: string };
+
+export async function processesUsing(candidates: string[]): Promise<Map<string, ProcessUse[]>> {
   const resolved = await Promise.all(
     candidates.map(async (c) => ({ given: c, real: (await safe(realpath(c))) ?? c })),
   );
-  const found = new Set<string>();
+  const found = new Map<string, ProcessUse[]>();
   if (resolved.length === 0) return found;
   const pids = ((await safe(readdir('/proc'))) ?? []).filter(
     (n) => /^\d+$/.test(n) && n !== String(process.pid),
@@ -27,15 +29,24 @@ export async function pathsInUse(candidates: string[]): Promise<Set<string>> {
   const worker = async (): Promise<void> => {
     while (next < pids.length) {
       const pid = pids[next++] as string;
+      const hits = new Set<string>();
       for (const target of await procLinks(pid)) {
         for (const { given, real } of resolved) {
-          if (target === real || target.startsWith(`${real}/`)) found.add(given);
+          if (target === real || target.startsWith(`${real}/`)) hits.add(given);
         }
       }
+      if (hits.size === 0) continue;
+      const name = (await safe(readFile(`/proc/${pid}/comm`, 'utf8')))?.trim() || '?';
+      for (const given of hits)
+        found.set(given, [...(found.get(given) ?? []), { pid: Number(pid), name }]);
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pids.length) }, worker));
   return found;
+}
+
+export async function pathsInUse(candidates: string[]): Promise<Set<string>> {
+  return new Set((await processesUsing(candidates)).keys());
 }
 
 async function tar(run: Runner, args: string[], what: string): Promise<void> {

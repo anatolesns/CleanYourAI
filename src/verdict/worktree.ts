@@ -81,6 +81,7 @@ export function worktreeVerdict(
     inspection: Inspection;
     forge: ForgeStatus;
     inUse: boolean;
+    inUseBy?: string;
     lastUsed: Date | null;
     locked?: string;
   },
@@ -94,7 +95,7 @@ export function worktreeVerdict(
     ...(git === null ? [] : gitEvidence(git, f.forge)),
     reviewEvidence(f.forge),
     idle,
-    inUseEvidence(f.inUse),
+    inUseEvidence(f.inUse, f.inUseBy),
     ...(f.locked === undefined
       ? []
       : [

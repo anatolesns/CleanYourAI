@@ -18,20 +18,35 @@ export function idleEvidence(lastUsed: Date | null, thresholdHours: number, now:
   };
 }
 
-export function inUseEvidence(inUse: boolean): Evidence {
+const MAX_SHOWN = 3;
+
+export function formatUsers(users: { pid: number; name: string }[]): string {
+  const sorted = [...new Map(users.map((u) => [u.pid, u])).values()].sort((a, b) => a.pid - b.pid);
+  const shown = sorted.slice(0, MAX_SHOWN).map((u) => `${u.name} (pid ${u.pid})`);
+  if (sorted.length > MAX_SHOWN) shown.push(`+${sorted.length - MAX_SHOWN} more`);
+  return shown.join(', ');
+}
+
+export function inUseEvidence(inUse: boolean, by?: string): Evidence {
   return {
     check: 'in-use',
     status: inUse ? 'fail' : 'ok',
-    detail: inUse ? 'in use by a running process' : 'not in use',
+    detail: inUse ? `in use by ${by ?? 'a running process'}` : 'not in use',
   };
 }
 
 export function agedVerdict(
-  f: { lastUsed: Date | null; inUse: boolean; maxAgeDays: number; maxAgeHours?: number },
+  f: {
+    lastUsed: Date | null;
+    inUse: boolean;
+    inUseBy?: string;
+    maxAgeDays: number;
+    maxAgeHours?: number;
+  },
   now: Date,
 ): { verdict: Verdict; evidence: Evidence[] } {
   const idle = idleEvidence(f.lastUsed, f.maxAgeHours ?? f.maxAgeDays * 24, now);
-  const evidence = [idle, inUseEvidence(f.inUse)];
+  const evidence = [idle, inUseEvidence(f.inUse, f.inUseBy)];
   if (f.inUse) return { verdict: 'keep', evidence };
   return { verdict: idle.status === 'ok' ? 'safe' : 'check', evidence };
 }

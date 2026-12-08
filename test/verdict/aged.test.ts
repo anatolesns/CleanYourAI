@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agedVerdict } from '../../src/verdict/aged.js';
+import { agedVerdict, formatUsers, inUseEvidence } from '../../src/verdict/aged.js';
 
 const now = new Date('2026-12-08T12:00:00Z');
 const ago = (ms: number): Date => new Date(now.getTime() - ms);
@@ -42,5 +42,22 @@ describe('agedVerdict', () => {
     const r = agedVerdict({ lastUsed: null, inUse: false, maxAgeDays: 30 }, now);
     expect(r.verdict).toBe('check');
     expect(r.evidence.find((e) => e.check === 'idle')?.status).toBe('unknown');
+  });
+});
+
+describe('inUseEvidence', () => {
+  it('names the processes', () => {
+    expect(inUseEvidence(true, 'sleep (pid 4)').detail).toBe('in use by sleep (pid 4)');
+    expect(inUseEvidence(true).detail).toBe('in use by a running process');
+  });
+});
+
+describe('formatUsers', () => {
+  it('sorts by pid, dedupes and caps at 3', () => {
+    const p = (pid: number, name = 'n') => ({ pid, name });
+    expect(formatUsers([p(9, 'b'), p(2, 'a'), p(9, 'b')])).toBe('a (pid 2), b (pid 9)');
+    expect(formatUsers([p(5), p(1), p(4), p(3), p(2)])).toBe(
+      'n (pid 1), n (pid 2), n (pid 3), +2 more',
+    );
   });
 });

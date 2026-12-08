@@ -37,6 +37,7 @@ export async function worktreeItem(
   sessions: SessionDir[],
   offline: boolean,
   inUse: boolean,
+  inUseBy?: string,
 ): Promise<Pick<Item, 'verdict' | 'evidence' | 'lastUsed' | 'worktree' | 'sessionDirs'>> {
   const path = await real(p.path);
   const mine: SessionDir[] = [];
@@ -56,7 +57,14 @@ export async function worktreeItem(
           head: git.head,
         };
   const { verdict, evidence } = worktreeVerdict(
-    { inspection, forge, inUse, lastUsed, ...(p.locked !== undefined && { locked: p.locked }) },
+    {
+      inspection,
+      forge,
+      inUse,
+      ...(inUseBy !== undefined && { inUseBy }),
+      lastUsed,
+      ...(p.locked !== undefined && { locked: p.locked }),
+    },
     ctx.settings,
     ctx.now(),
   );
@@ -73,6 +81,7 @@ export function plainItem(
   ctx: Ctx,
   p: Plan,
   inUse: boolean,
+  inUseBy?: string,
 ): Pick<Item, 'verdict' | 'evidence' | 'lastUsed'> {
   let verdict: Verdict;
   let evidence: Evidence[];
@@ -100,7 +109,7 @@ export function plainItem(
             },
           ]
         : []),
-      inUseEvidence(inUse),
+      inUseEvidence(inUse, inUseBy),
     ];
     verdict = inUse ? 'keep' : orphan ? 'safe' : 'check';
   } else {
@@ -108,6 +117,7 @@ export function plainItem(
       {
         lastUsed: p.lastUsed,
         inUse,
+        ...(inUseBy !== undefined && { inUseBy }),
         maxAgeDays: ctx.settings.agedDays,
         ...(p.kind === 'git-temp' && { maxAgeHours: GIT_TEMP_HOURS }),
       },

@@ -11,7 +11,8 @@ import {
 } from '../detect/others.js';
 import { knownRepos, readSessionDirs, type SessionDir } from '../detect/claude-projects.js';
 import { fetchRepo, lastFetchAt, listWorktrees } from '../git/inspect.js';
-import { pathsInUse } from '../platform/linux.js';
+import { processesUsing } from '../platform/linux.js';
+import { formatUsers } from '../verdict/aged.js';
 import { archiveStats } from '../state/archive.js';
 import { loadSkips, isSkipped } from '../state/skips.js';
 import { classify } from '../verdict/groups.js';
@@ -141,13 +142,15 @@ async function build(ctx: Ctx, opts: { offline: boolean; fetch: boolean; onlyId?
   const plans = found.plans.filter(
     (p) => selected.includes(p) || containers.some((c) => inside(p.realPath, c)),
   );
-  const used = await pathsInUse(plans.map((p) => p.path));
+  const used = await processesUsing(plans.map((p) => p.path));
   const items = await mapLimit(plans, async (p): Promise<Item> => {
-    const inUse = used.has(p.path);
+    const users = used.get(p.path);
+    const inUse = users !== undefined;
+    const inUseBy = users === undefined ? undefined : formatUsers(users);
     const body =
       p.kind === 'worktree'
-        ? await worktreeItem(ctx, p, found.sessions, opts.offline, inUse)
-        : plainItem(ctx, p, inUse);
+        ? await worktreeItem(ctx, p, found.sessions, opts.offline, inUse, inUseBy)
+        : plainItem(ctx, p, inUse, inUseBy);
     const size = await diskUsage(p.path);
     return {
       id: p.id,

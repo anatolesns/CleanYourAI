@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { run } from '../../src/core/exec.js';
-import { pathsInUse, tarCreate, tarExtract } from '../../src/platform/linux.js';
+import { pathsInUse, processesUsing, tarCreate, tarExtract } from '../../src/platform/linux.js';
 
 let dir: string;
 let other: string;
@@ -79,6 +79,17 @@ describe('pathsInUse', () => {
 
   it('returns an empty set without candidates', async () => {
     expect(await pathsInUse([])).toEqual(new Set());
+  });
+});
+
+describe('processesUsing', () => {
+  it('names the process and its pid, excluding our own', async () => {
+    const child = spawn('sleep', ['30'], { cwd: join(dir, 'sub') });
+    children.push(child);
+    await waitSpawn(child);
+    const found = await processesUsing([dir, other]);
+    expect(found.get(dir)).toEqual([{ pid: child.pid, name: 'sleep' }]);
+    expect(found.has(other)).toBe(false);
   });
 });
 

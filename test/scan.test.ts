@@ -292,6 +292,9 @@ describe('scan', () => {
     try {
       const item = (await scan(ctx, { offline: true })).items.find((i) => i.path === pushed);
       expect(item?.verdict).toBe('keep');
+      expect(item?.evidence.find((e) => e.check === 'in-use')?.detail).toContain(
+        `sleep (pid ${child.pid})`,
+      );
     } finally {
       child.kill();
     }
