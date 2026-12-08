@@ -41,6 +41,8 @@ const step = (over: Partial<CleanStep> = {}): CleanStep => ({
   rescueBranch: null,
   memory: null,
   needsItemConfirm: false,
+  ignoreAge: false,
+  keepFiles: false,
   restorable: true,
   notRestored: null,
   ...over,
@@ -142,6 +144,15 @@ describe('renderPlan', () => {
   it('says "cannot be restored" only when nothing can come back', () => {
     expect(renderPlan(plan([step({ restorable: false })]))).toContain('cannot be restored');
     expect(renderPlan(plan([step({ action: 'quarantine' })]))).not.toMatch(/restore/);
+  });
+
+  it('shows an ignored age in days, or hours under a day', () => {
+    const now = new Date('2030-01-06T00:00:00Z');
+    const used = (lastUsed: string) =>
+      renderPlan(plan([step({ ignoreAge: true, item: item({ lastUsed }) })]), now);
+    expect(used('2030-01-01T00:00:00Z')).toContain('age ignored (used 5 d ago)');
+    expect(used('2030-01-05T21:00:00Z')).toContain('age ignored (used 3 h ago)');
+    expect(renderPlan(plan([step()]), now)).not.toContain('age ignored');
   });
 
   it('says when a memory has nowhere to merge', () => {

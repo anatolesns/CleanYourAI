@@ -555,3 +555,122 @@ describe('clean', () => {
     ]);
   });
 });
+
+describe('clean with ignoreAge', () => {
+  const DAY = 24 * 3600_000;
+
+  // A pushed, clean worktree last touched two days before NOW (threshold 7 d)
+  async function recentWorktree() {
+    const env = await setup();
+    const wt = await env.repo.addWorktree('recent');
+    await git(wt, 'push', '-q', '-u', 'origin', 'recent');
+    const twoDays = new Date(NOW.getTime() - 2 * DAY);
+    await utimes(join(wt, 'README.md'), twoDays, twoDays);
+    return { ...env, wt, id: await idOf(env.ctx, wt) };
+  }
+
+  it('without the option a recent worktree stays a check item that needs confirmation', async () => {
+    const { ctx, id } = await recentWorktree();
+    const plan = await planClean(ctx, [id], { offline: true });
+    expect(plan.steps[0]).toMatchObject({
+      item: { verdict: 'check' },
+      needsItemConfirm: true,
+      ignoreAge: false,
+      keepFiles: false,
+    });
+  });
+
+  it('with the option and the per-item confirmation the worktree is removed', async () => {
+    const { ctx, repo, wt, id } = await recentWorktree();
+    const plan = await planClean(ctx, [id], {
+      offline: true,
+      options: { [id]: { ignoreAge: true } },
+    });
+    expect(plan.refused).toEqual([]);
+    expect(plan.steps[0]).toMatchObject({
+      item: { verdict: 'check' },
+      needsItemConfirm: true,
+      ignoreAge: true,
+      keepFiles: false,
+    });
+    const asked: string[] = [];
+    const res = await executeClean(ctx, plan, (s) => {
+      asked.push(s.item.id);
+      return Promise.resolve(true);
+    });
+    expect(asked).toEqual([id]);
+    expect(res.aborted).toEqual([]);
+    expect(res.done).toEqual([id]);
+    expect(await exists(wt)).toBe(false);
+    expect(await hasRef(repo.main, 'refs/heads/recent')).toBe(false);
+  });
+
+  it('declining the per-item confirmation keeps the worktree', async () => {
+    const { ctx, wt, id } = await recentWorktree();
+    const plan = await planClean(ctx, [id], {
+      offline: true,
+      options: { [id]: { ignoreAge: true } },
+    });
+    const res = await executeClean(ctx, plan, () => Promise.resolve(false));
+    expect(res.aborted).toEqual([{ id, reason: 'not confirmed' }]);
+    expect(await exists(wt)).toBe(true);
+  });
+
+  it('tolerates the age crossing the threshold before the re-check only when ignored', async () => {
+    const { ctx, id } = await recentWorktree();
+    const later = { ...ctx, now: () => new Date(NOW.getTime() + 10 * DAY) };
+    const plain = await planClean(ctx, [id], { offline: true });
+    expect((await executeClean(later, plain, yes)).aborted).toEqual([
+      { id, reason: 'changed since the preview: checks now pass' },
+    ]);
+    const ignored = await planClean(ctx, [id], {
+      offline: true,
+      options: { [id]: { ignoreAge: true } },
+    });
+    expect((await executeClean(later, ignored, yes)).done).toEqual([id]);
+  });
+
+  it('a file modified after the preview still aborts the step', async () => {
+    const { ctx, repo, wt, id } = await recentWorktree();
+    const plan = await planClean(ctx, [id], {
+      offline: true,
+      options: { [id]: { ignoreAge: true } },
+    });
+    await writeFile(join(wt, 'README.md'), 'changed\n');
+    const res = await executeClean(ctx, plan, yes);
+    expect(res.done).toEqual([]);
+    expect(res.aborted).toEqual([
+      { id, reason: expect.stringMatching(/^now keep: 1 uncommitted file/) },
+    ]);
+    expect(await exists(wt)).toBe(true);
+    expect(await hasRef(repo.main, 'refs/heads/recent')).toBe(true);
+  });
+
+  it('refuses to ignore an unknown last use', async () => {
+    const { ctx, repo } = await setup();
+    const wt = await repo.addWorktree('bare-tree');
+    await git(wt, 'rm', '-q', 'README.md');
+    await git(wt, 'commit', '-q', '-m', 'empty');
+    await git(wt, 'push', '-q', '-u', 'origin', 'bare-tree');
+    const id = await idOf(ctx, wt);
+    const plan = await planClean(ctx, [id], {
+      offline: true,
+      options: { [id]: { ignoreAge: true } },
+    });
+    expect(plan.steps).toEqual([]);
+    expect(plan.refused).toEqual([{ id, reason: 'last use unknown; age cannot be ignored' }]);
+  });
+
+  it('is a no-op on an item whose age is already past the threshold', async () => {
+    const { ctx, repo } = await setup();
+    const wt = await repo.addWorktree('old');
+    await git(wt, 'push', '-q', '-u', 'origin', 'old');
+    const id = await idOf(ctx, wt);
+    const plan = await planClean(ctx, [id], {
+      offline: true,
+      options: { [id]: { ignoreAge: true } },
+    });
+    expect(plan.refused).toEqual([]);
+    expect(plan.steps[0]).toMatchObject({ item: { verdict: 'safe' }, ignoreAge: false });
+  });
+});

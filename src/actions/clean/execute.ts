@@ -35,8 +35,15 @@ function recheck(step: CleanStep, fresh: Item | null): string | null {
     return 'HEAD or branch changed since the preview';
   // An offline re-check cannot see the merged PR the plan relied on
   const ignore = isMerged(step.item) ? ['pushed'] : [];
-  const before = new Set(issues(step.item, ignore).map(issueKey));
-  const after = new Set(issues(fresh, ignore).map(issueKey));
+  // An ignored age may fail or pass, never become unknown
+  const keys = (i: Item): Set<string> =>
+    new Set(
+      issues(i, ignore)
+        .map(issueKey)
+        .filter((k) => !(step.ignoreAge && k === 'idle:fail')),
+    );
+  const before = keys(step.item);
+  const after = keys(fresh);
   if (before.size === after.size && [...after].every((k) => before.has(k))) return null;
   return step.item.verdict === 'safe'
     ? `no longer safe: ${problems(fresh)}`

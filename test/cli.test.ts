@@ -144,6 +144,30 @@ describe('cli', () => {
     expect(await exists(safe)).toBe(false);
   });
 
+  it('clean --ignore-age previews the ignored age and cleans a recent item after confirmation', async () => {
+    const { call, home } = await setup('y\ny\n');
+    const recent = await agedFolder(
+      home.paths.claudeDir,
+      'recent',
+      new Date('2029-12-25T00:00:00Z'),
+    );
+    const id = JSON.parse((await call('scan', '--offline', '--json')).out).items[0].id;
+    const res = await call('clean', '--offline', '--ignore-age', id);
+    expect(res.out).toContain('age ignored (used 7 d ago)');
+    expect(res.out).toContain(`Delete ${recent} anyway? [y/N]`);
+    expect(res.code).toBe(0);
+    expect(await exists(recent)).toBe(false);
+  });
+
+  it('clean --ignore-age with --all-safe is a usage error', async () => {
+    const { call, home } = await setup('y\n');
+    const aged = await agedFolder(home.paths.claudeDir);
+    const res = await call('clean', '--all-safe', '--ignore-age', '--offline');
+    expect(res.code).toBe(1);
+    expect(res.err).toContain('--ignore-age needs item ids, not --all-safe');
+    expect(await exists(aged)).toBe(true);
+  });
+
   it('a keep item passed to clean is refused and nothing runs', async () => {
     const { call, home } = await setup('y\n');
     const busy = await agedFolder(home.paths.claudeDir);

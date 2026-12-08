@@ -20,10 +20,15 @@ export interface CleanStep {
   rescueBranch: string | null;
   memory: MergePlan | null;
   needsItemConfirm: boolean;
+  // The re-check tolerates a failing idle check: the user chose to clean it anyway
+  ignoreAge: boolean;
+  keepFiles: boolean;
   restorable: boolean;
   // What `restore` will not bring back, when the rest of the item can come back
   notRestored: string | null;
 }
+
+export type CleanOptions = Record<string, { ignoreAge?: boolean; keepFiles?: boolean }>;
 
 export interface CleanPlan {
   steps: CleanStep[];
@@ -44,10 +49,20 @@ async function previewMemory(ctx: Ctx, item: Item, sessions: SessionDir[], repo:
   };
 }
 
-async function planStep(ctx: Ctx, item: Item, all: SessionDir[]): Promise<CleanStep | string> {
+async function planStep(
+  ctx: Ctx,
+  item: Item,
+  all: SessionDir[],
+  option: CleanOptions[string] = {},
+): Promise<CleanStep | string> {
   if (item.verdict === 'keep') return `keep: ${problems(item)}`;
+  const idle = item.evidence.find((e) => e.check === 'idle')?.status;
+  if (option.ignoreAge === true && idle === 'unknown')
+    return 'last use unknown; age cannot be ignored';
   const base = {
     item,
+    ignoreAge: option.ignoreAge === true && idle === 'fail',
+    keepFiles: false,
     deleteBranch: false,
     rescueBranch: null,
     memory: null,
@@ -87,7 +102,7 @@ async function planStep(ctx: Ctx, item: Item, all: SessionDir[]): Promise<CleanS
 export async function planClean(
   ctx: Ctx,
   ids: string[] | 'all-safe',
-  opts: { offline: boolean },
+  opts: { offline: boolean; options?: CleanOptions },
 ): Promise<CleanPlan> {
   const { items } = await scan(ctx, { offline: opts.offline, includeSkipped: ids !== 'all-safe' });
   const sessions = await readSessionDirs(ctx.paths);
@@ -101,7 +116,7 @@ export async function planClean(
       plan.refused.push({ id: item, reason: 'not found' });
       continue;
     }
-    const step = await planStep(ctx, item, sessions).catch(
+    const step = await planStep(ctx, item, sessions, opts.options?.[item.id]).catch(
       (err: unknown) => `cannot plan: ${message(err)}`,
     );
     if (typeof step === 'string') plan.refused.push({ id: item.id, reason: step });

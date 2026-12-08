@@ -77,13 +77,20 @@ export function renderScan(r: ScanResult, opts: { offline?: boolean } = {}): str
   return lines.join('\n');
 }
 
-function renderStep(s: CleanStep): string[] {
+function ignoredAge(i: Item, now: Date): string {
+  if (i.lastUsed === null) return 'age ignored';
+  const hours = Math.max(0, Math.floor((now.getTime() - Date.parse(i.lastUsed)) / 3_600_000));
+  return `age ignored (used ${hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} d`} ago)`;
+}
+
+function renderStep(s: CleanStep, now: Date): string[] {
   const { item } = s;
   const lines = [
     `${item.id}  ${size(item)}  ${s.action}  [${item.verdict}]`,
     `  path: ${item.path}`,
   ];
   if (s.needsItemConfirm) lines.push('  needs your confirmation for this item');
+  if (s.ignoreAge) lines.push(`  ${ignoredAge(item, now)}`);
   if (s.notRestored !== null)
     lines.push(`  WARNING: restore will not bring back: ${s.notRestored}`);
   else if (!s.restorable) lines.push('  WARNING: this item cannot be restored once removed');
@@ -104,9 +111,9 @@ function renderStep(s: CleanStep): string[] {
   return lines;
 }
 
-export function renderPlan(p: CleanPlan): string {
+export function renderPlan(p: CleanPlan, now: Date = new Date()): string {
   const lines: string[] = [];
-  for (const s of p.steps) lines.push(...renderStep(s), '');
+  for (const s of p.steps) lines.push(...renderStep(s, now), '');
   if (p.refused.length > 0) {
     lines.push('Refused:');
     for (const r of p.refused) lines.push(`  ${r.id}: ${r.reason}`);
