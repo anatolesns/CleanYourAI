@@ -280,7 +280,13 @@ describe('cli', () => {
 
   it('manages rebuildable patterns', async () => {
     const { call } = await setup();
-    expect((await call('rebuildable', 'add', '.env')).code).toBe(1);
+    const bad = await call('rebuildable', 'add', 'config/.env');
+    expect(bad.code).toBe(1);
+    expect(bad.err).toContain("'config/.env'");
+    const generic = await call('rebuildable', 'add', 'docs');
+    expect(generic.code).toBe(0);
+    expect(generic.err).toContain("warning: 'docs' will be treated as rebuildable");
+    await call('rebuildable', 'remove', 'docs');
     expect((await call('rebuildable', 'add', 'playwright-report')).code).toBe(0);
     expect((await call('rebuildable', 'add', 'playwright-report')).code).toBe(0);
     const list = (await call('rebuildable', 'list')).out.split('\n');

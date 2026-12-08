@@ -1,17 +1,38 @@
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './config.js';
 import type { Paths, Settings } from './types.js';
 
+const PRECIOUS = ['.git', '.ssh', '.gnupg', '.aws', '.claude', 'memory'];
+const GENERIC = ['src', 'lib', 'docs', 'data', 'notes', 'config', 'app', 'packages'];
+
 export function validateRebuildable(pattern: string): string | null {
-  if (pattern.trim() === '') return 'pattern is empty';
+  const bad = (reason: string): string => `'${pattern}': ${reason}`;
+  if (pattern.trim() === '') return bad('pattern is empty');
+  if (pattern !== pattern.trim()) return bad('must not have leading or trailing whitespace');
   if ([...pattern].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) {
-    return 'pattern contains control characters';
+    return bad('must not contain control characters');
   }
-  if (pattern.startsWith('.env')) return 'patterns starting with .env are never rebuildable';
-  if (pattern.startsWith('/') || pattern.endsWith('/')) {
-    return 'pattern must not start or end with /';
+  if (/[*?[\]{}]/.test(pattern))
+    return bad('must not contain glob characters (matching is literal)');
+  const segments = pattern.split('/');
+  if (segments.some((seg) => seg === '' || seg === '.' || seg === '..')) {
+    return bad('must not have empty, . or .. segments or start or end with /');
   }
-  if (pattern.split('/').includes('..')) return 'pattern must not contain ..';
+  if (segments.some((seg) => seg.startsWith('.env'))) {
+    return bad('must not contain a segment starting with .env');
+  }
+  if (
+    segments.some(
+      (seg) => PRECIOUS.includes(seg) || /secret|credential|private|\.pem$|\.key$/i.test(seg),
+    )
+  ) {
+    return bad('must not contain a segment that may hold secrets or agent data');
+  }
   return null;
+}
+
+export function rebuildableWarning(pattern: string): string | null {
+  if (!pattern.split('/').some((seg) => GENERIC.includes(seg))) return null;
+  return `warning: '${pattern}' will be treated as rebuildable in every repository`;
 }
 
 export function suggestRebuildable(entry: string): string | null {

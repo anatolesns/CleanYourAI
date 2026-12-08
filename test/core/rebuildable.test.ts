@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, loadSettings } from '../../src/core/config.js';
 import {
   addRebuildable,
+  rebuildableWarning,
   removeRebuildable,
   suggestRebuildable,
   validateRebuildable,
@@ -9,14 +10,51 @@ import {
 import { makeHome } from '../helpers/fixtures.js';
 
 describe('validateRebuildable', () => {
-  it.each(['', '  ', '.env', '.env.local', '/dist', 'dist/', 'a/../b', '..', 'a\nb', 'a\u0000b'])(
-    'rejects %j',
-    (p) => {
-      expect(validateRebuildable(p)).toEqual(expect.any(String));
-    },
-  );
+  it.each([
+    '',
+    '  ',
+    '.env',
+    '.env.local',
+    '/dist',
+    'dist/',
+    'a/../b',
+    '..',
+    'a\nb',
+    'a\u0000b',
+    'config/.env',
+    'a/.env.local',
+    'a//b',
+    './dist',
+    'a/./b',
+    '*',
+    'a?',
+    '{a,b}',
+    ' dist',
+    'dist ',
+    '.git',
+    'x/.ssh',
+    '.aws',
+    '.claude',
+    'a/memory',
+    'x/secrets',
+    'my-credentials',
+    'cert.pem',
+    'id.key',
+  ])('rejects %j', (p) => {
+    expect(validateRebuildable(p)).toEqual(expect.any(String));
+  });
   it.each(['playwright-report', '.husky/_', 'test-results'])('accepts %s', (p) => {
     expect(validateRebuildable(p)).toBeNull();
+  });
+});
+
+describe('rebuildableWarning', () => {
+  it('warns for generic names only', () => {
+    expect(rebuildableWarning('src')).toBe(
+      "warning: 'src' will be treated as rebuildable in every repository",
+    );
+    expect(rebuildableWarning('a/docs')).not.toBeNull();
+    expect(rebuildableWarning('playwright-report')).toBeNull();
   });
 });
 

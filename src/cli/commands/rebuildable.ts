@@ -1,9 +1,14 @@
 import type { Command } from 'commander';
-import { addRebuildable, isDefaultRebuildable, removeRebuildable } from '../../core/rebuildable.js';
+import {
+  addRebuildable,
+  isDefaultRebuildable,
+  rebuildableWarning,
+  removeRebuildable,
+} from '../../core/rebuildable.js';
 import type { Cli } from '../context.js';
 
 export function registerRebuildable(program: Command, cli: Cli): void {
-  const { out, begin } = cli;
+  const { out, err, begin } = cli;
   const group = program
     .command('rebuildable')
     .description('Manage folders that are regenerated and need not be protected');
@@ -15,6 +20,8 @@ export function registerRebuildable(program: Command, cli: Cli): void {
     .action(async (pattern: string) => {
       const ctx = await begin(false);
       await addRebuildable(ctx.paths, pattern);
+      const warning = rebuildableWarning(pattern);
+      if (warning !== null) err(warning);
       out(`Added ${pattern}`);
     });
 
