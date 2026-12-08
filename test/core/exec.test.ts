@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { GIT_ENV, run } from '../../src/core/exec.js';
+
+describe('run', () => {
+  it('never throws and reports missing binaries', async () => {
+    const r = await run('definitely-not-a-binary-xyz', []);
+    expect(r.missing).toBe(true);
+    expect(r.code).toBeNull();
+  });
+
+  it('kills on timeout', async () => {
+    const r = await run('sleep', ['5'], { timeoutMs: 100 });
+    expect(r.timedOut).toBe(true);
+    expect(r.missing).toBe(false);
+  });
+
+  it('passes args verbatim, without a shell', async () => {
+    const r = await run('printf', ['%s', '-home-a b;echo pwned']);
+    expect(r.stdout).toBe('-home-a b;echo pwned');
+    expect(r.code).toBe(0);
+  });
+
+  it('reports exit code and stderr', async () => {
+    const r = await run('sh', ['-c', 'echo oops >&2; exit 3']);
+    expect(r.code).toBe(3);
+    expect(r.stderr).toBe('oops\n');
+  });
+
+  it('exposes non-interactive git env', () => {
+    expect(GIT_ENV.GIT_TERMINAL_PROMPT).toBe('0');
+    expect(GIT_ENV.GIT_SSH_COMMAND).toBe('ssh -o BatchMode=yes');
+  });
+});
