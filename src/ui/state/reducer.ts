@@ -4,10 +4,8 @@ import { isSmall, rowKey, type Row } from './rows.js';
 export type Screen =
   | { name: 'main' }
   | { name: 'menu'; id: string }
-  | { name: 'preview' }
-  | { name: 'confirm'; id: string; back: Screen }
-  | { name: 'progress' }
-  | { name: 'summary' }
+  // preview, confirmations, progress and summary: the clean flow owns the keyboard
+  | { name: 'clean' }
   | { name: 'exit' };
 
 export interface Choice {
@@ -30,7 +28,9 @@ export type UiAction =
   | { type: 'itemsChanged'; items: Item[]; next: Row[] }
   // from the item menu; no `choice` toggles the item like space does
   | { type: 'choose'; item: Item; choice?: Choice }
-  | { type: 'closeMenu'; id: string };
+  | { type: 'closeMenu'; id: string }
+  // a clean that ran clears the selection; a cancelled one keeps it
+  | { type: 'cleanClosed'; cleaned: boolean };
 
 export function initialUiState(): UiState {
   return {
@@ -101,7 +101,7 @@ function enter(state: UiState, row: Row): UiState {
     case 'command':
       if (row.command === 'show-skipped') return { ...state, showSkipped: !state.showSkipped };
       if (row.command === 'clean' && Object.keys(state.selected).length > 0) {
-        return { ...state, screen: { name: 'preview' } };
+        return { ...state, screen: { name: 'clean' } };
       }
       return state;
   }
@@ -158,17 +158,19 @@ export function reducer(state: UiState, action: UiAction, rows: Row[]): UiState 
       ? { ...state, screen: { name: 'main' } }
       : state;
   }
+  if (action.type === 'cleanClosed') {
+    if (state.screen.name !== 'clean') return state;
+    return { ...state, screen: { name: 'main' }, ...(action.cleaned && { selected: {} }) };
+  }
   // Ctrl-C is a plain escape outside a clean; during one the clean flow handles it
   if (action.type === 'escape' || action.type === 'interrupt') {
     switch (state.screen.name) {
       case 'main':
         return { ...state, screen: { name: 'exit' } };
-      case 'progress':
+      case 'clean':
       case 'exit':
         return state;
-      case 'confirm':
-        return { ...state, screen: state.screen.back };
-      default:
+      case 'menu':
         return { ...state, screen: { name: 'main' } };
     }
   }

@@ -42,7 +42,7 @@ export function useUi(
     if (state.screen.name === 'exit') exit();
   }, [state.screen, exit]);
 
-  // the item menu reads its own keys, including Escape for its sub-views
+  // the item menu and the clean flow read their own keys
   useInput(
     (input, key) => {
       const action = keyAction(input, key);
@@ -58,7 +58,7 @@ export function useUi(
       }
       setState((s) => reducer(s, action, rows));
     },
-    { isActive: state.screen.name !== 'menu' },
+    { isActive: state.screen.name === 'main' },
   );
 
   const dispatch = (action: UiAction) => setState((s) => reducer(s, action, rows));

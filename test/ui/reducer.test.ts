@@ -110,11 +110,11 @@ describe('reducer: enter and escape', () => {
     expect(on([item('a', 'now', 10)], 'small:now').act({ type: 'enter' }).smallOpen.now).toBe(true);
   });
 
-  it('opens the preview only when something is selected', () => {
+  it('opens the clean flow only when something is selected', () => {
     const { at, rows, act } = on(items, 'command:clean');
     expect(act({ type: 'enter' })).toBe(at);
     const chosen = { ...at, selected: { n1: {} } };
-    expect(reducer(chosen, { type: 'enter' }, rows).screen).toEqual({ name: 'preview' });
+    expect(reducer(chosen, { type: 'enter' }, rows).screen).toEqual({ name: 'clean' });
   });
 
   it('toggles skipped items and leaves check-all to the caller', () => {
@@ -211,17 +211,20 @@ describe('reducer: interrupt and back', () => {
     expect(act({ type: 'interrupt' }).screen).toEqual({ name: 'exit' });
     const menu: UiState = { ...at, screen: { name: 'menu', id: 'n1' } };
     expect(reducer(menu, { type: 'interrupt' }, []).screen).toEqual({ name: 'main' });
-    const progress: UiState = { ...at, screen: { name: 'progress' } };
-    expect(reducer(progress, { type: 'interrupt' }, [])).toBe(progress);
+    const clean: UiState = { ...at, screen: { name: 'clean' } };
+    expect(reducer(clean, { type: 'interrupt' }, [])).toBe(clean);
+    expect(reducer(clean, { type: 'escape' }, [])).toBe(clean);
   });
 
-  it('escape on a confirmation returns to the screen it came from', () => {
+  it('closing the clean flow keeps the selection unless something was cleaned', () => {
     const { at } = on(items, 'item:n1');
-    const confirm: UiState = {
-      ...at,
-      screen: { name: 'confirm', id: 'r1', back: { name: 'preview' } },
-    };
-    expect(reducer(confirm, { type: 'escape' }, []).screen).toEqual({ name: 'preview' });
+    const clean: UiState = { ...at, selected: { n1: {} }, screen: { name: 'clean' } };
+    const cancelled = reducer(clean, { type: 'cleanClosed', cleaned: false }, []);
+    expect(cancelled).toMatchObject({ screen: { name: 'main' }, selected: { n1: {} } });
+    expect(cancelled.cursor).toBe(at.cursor);
+    const cleaned = reducer(clean, { type: 'cleanClosed', cleaned: true }, []);
+    expect(cleaned).toMatchObject({ screen: { name: 'main' }, selected: {} });
+    expect(reducer(at, { type: 'cleanClosed', cleaned: true }, [])).toBe(at);
   });
 
   it('selects with the age ignored only items whose blockers allow it', () => {

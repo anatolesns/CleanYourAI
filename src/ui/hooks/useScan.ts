@@ -10,6 +10,8 @@ export interface Scan {
   progress: Progress | null;
   error: string | null;
   refresh(id?: string): Promise<void>;
+  // offline then online again, as at start
+  rescan(): void;
   setIncludeSkipped(show: boolean): void;
 }
 
@@ -19,6 +21,7 @@ type Data = Pick<Scan, 'status' | 'items' | 'skipped' | 'error'>;
 export function useScan(ctx: Ctx): Scan {
   const [data, setData] = useState<Data>({ status: 'loading', items: [], skipped: 0, error: null });
   const [includeSkipped, setIncludeSkipped] = useState(false);
+  const [round, setRound] = useState(0);
   const { progress, scanAll, checkOne } = useOnlineCheck(ctx, {
     all: (result) =>
       setData({ status: 'ready', items: result.items, skipped: result.skipped, error: null }),
@@ -31,12 +34,13 @@ export function useScan(ctx: Ctx): Scan {
     void scanAll(true, includeSkipped).then((current) => {
       if (current) void scanAll(false, includeSkipped);
     });
-  }, [scanAll, includeSkipped]);
+  }, [scanAll, includeSkipped, round]);
 
   return {
     ...data,
     progress,
     setIncludeSkipped,
+    rescan: () => setRound((r) => r + 1),
     refresh: async (id) => {
       if (id === undefined) await scanAll(false, includeSkipped);
       else await checkOne(id);

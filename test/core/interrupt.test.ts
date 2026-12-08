@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { liveGroups, run } from '../../src/core/exec.js';
 import { createInterrupt } from '../../src/core/interrupt.js';
 
-function harness() {
+function harness(waitFirst?: boolean) {
   const said: string[] = [];
   const exits: number[] = [];
   let kills = 0;
@@ -13,6 +13,7 @@ function harness() {
       kills++;
       return 1;
     },
+    waitFirst,
   });
   return { interrupt, said, exits, kills: () => kills };
 }
@@ -73,6 +74,21 @@ describe('interrupt', () => {
     h.interrupt.onSignal('SIGINT');
     expect(h.said[1]).toContain('w1 (/tmp/wt)');
     expect(h.exits).toEqual([130]);
+    void hang;
+  });
+
+  it('waitFirst: the first signal outside a step only asks to stop, the second forces', () => {
+    const h = harness(true);
+    h.interrupt.onSignal('SIGINT');
+    expect(h.interrupt.requested()).toBe(true);
+    expect(h.exits).toEqual([]);
+    expect(h.kills()).toBe(0);
+    expect(h.said[0]).toContain('finishing the current item');
+    const hang = h.interrupt.critical(() => new Promise(() => undefined), 'w2 (/tmp/wt2)');
+    h.interrupt.onSignal('SIGINT');
+    expect(h.exits).toEqual([130]);
+    expect(h.kills()).toBe(1);
+    expect(h.said[1]).toContain('while cleaning w2 (/tmp/wt2)');
     void hang;
   });
 });

@@ -45,6 +45,23 @@ export interface CleanPlan {
   totalBytes: number;
 }
 
+// What a step frees and what it moves to quarantine, for an item of this size
+export function stepBytes(
+  step: CleanStep,
+  sizeBytes: number,
+): { freed: number; quarantined: number } {
+  if (step.action === 'quarantine') return { freed: 0, quarantined: sizeBytes };
+  return { freed: Math.max(0, sizeBytes - step.keptBytes), quarantined: step.keptBytes };
+}
+
+export function planTotals(plan: CleanPlan): { freed: number; quarantined: number } {
+  const all = plan.steps.map((s) => stepBytes(s, s.item.sizeBytes));
+  return {
+    freed: all.reduce((n, b) => n + b.freed, 0),
+    quarantined: all.reduce((n, b) => n + b.quarantined, 0),
+  };
+}
+
 async function previewMemory(ctx: Ctx, item: Item, sessions: SessionDir[], repo: string | null) {
   const withMemory = sessions.filter((s) => s.memoryFiles.length > 0);
   if (withMemory.length === 0) return null;

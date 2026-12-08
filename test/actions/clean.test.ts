@@ -545,8 +545,15 @@ describe('clean', () => {
       if (cmd === 'git' && args.includes('remove')) interrupt.onSignal('SIGINT');
       return run(cmd, args, opts);
     };
-    const res = await executeClean({ ...ctx, run: signalling }, plan, yes, interrupt);
+    const seen: unknown[] = [];
+    const res = await executeClean({ ...ctx, run: signalling }, plan, yes, interrupt, (p) =>
+      seen.push(p),
+    );
     const [first, second] = plan.steps.map((s) => s.item.id);
+    expect(seen).toEqual([
+      { index: 0, done: [], aborted: [] },
+      { index: 1, done: [first], aborted: [] },
+    ]);
     expect(exits).toEqual([]);
     expect(res.done).toEqual([first]);
     expect(res.aborted).toEqual([{ id: second, reason: 'interrupted' }]);

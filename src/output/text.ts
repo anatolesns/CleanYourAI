@@ -79,7 +79,7 @@ export function renderScan(r: ScanResult, opts: { offline?: boolean } = {}): str
   return lines.join('\n');
 }
 
-function renderStep(s: CleanStep, now: Date, quarantineDays: number): string[] {
+export function renderStep(s: CleanStep, now: Date, quarantineDays: number): string[] {
   const { item } = s;
   const lines = [
     `${item.id}  ${size(item)}  ${s.action}  [${item.verdict}]`,

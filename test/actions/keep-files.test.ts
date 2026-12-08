@@ -11,7 +11,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { executeClean, planClean } from '../../src/actions/clean/index.js';
+import { executeClean, planClean, planTotals } from '../../src/actions/clean/index.js';
 import { keptFilesId, restoreKeptFiles } from '../../src/actions/keep-files.js';
 import { restore } from '../../src/actions/restore.js';
 import { DEFAULT_SETTINGS } from '../../src/core/config.js';
@@ -95,6 +95,8 @@ describe('keepFiles', () => {
       needsItemConfirm: true,
     });
     expect(p.steps[0]?.keptBytes).toBeGreaterThan(0);
+    const kept = p.steps[0]?.keptBytes ?? 0;
+    expect(planTotals(p)).toEqual({ freed: p.totalBytes - kept, quarantined: kept });
   });
 
   it('copies the files to quarantine, removes the worktree, and restore brings both back', async () => {

@@ -10,7 +10,7 @@ import { appendJournal, type JournalEntry } from '../../state/journal.js';
 import { quarantine, quarantineDir } from '../../state/quarantine.js';
 import { keepFiles, keptEntries, keptHint } from '../keep-files.js';
 import { applyMemoryMerge, planMemoryMerge } from '../memory-merge.js';
-import type { CleanPlan, CleanStep } from './plan.js';
+import { stepBytes, type CleanPlan, type CleanStep } from './plan.js';
 import {
   gitFailure,
   isMerged,
@@ -173,25 +173,36 @@ async function execute(ctx: Ctx, step: CleanStep, item: Item): Promise<string | 
   }
 }
 
-export async function executeClean(
-  ctx: Ctx,
-  plan: CleanPlan,
-  confirmItem: (s: CleanStep) => Promise<boolean>,
-  interrupt: Interrupt = processInterrupt,
-): Promise<{
+export interface CleanResult {
   done: string[];
   aborted: { id: string; reason: string }[];
   warnings: { id: string; reason: string }[];
   freedBytes: number;
   quarantinedBytes: number;
-}> {
+}
+
+// Reported before each step: its index and the outcomes so far
+export interface CleanProgress {
+  index: number;
+  done: string[];
+  aborted: { id: string; reason: string }[];
+}
+
+export async function executeClean(
+  ctx: Ctx,
+  plan: CleanPlan,
+  confirmItem: (s: CleanStep) => Promise<boolean>,
+  interrupt: Interrupt = processInterrupt,
+  onProgress: (p: CleanProgress) => void = () => undefined,
+): Promise<CleanResult> {
   const done: string[] = [];
   const aborted: { id: string; reason: string }[] = [];
   const warnings: { id: string; reason: string }[] = [];
   let freedBytes = 0;
   let quarantinedBytes = 0;
-  for (const step of plan.steps) {
+  for (const [index, step] of plan.steps.entries()) {
     const id = step.item.id;
+    onProgress({ index, done: [...done], aborted: [...aborted] });
     if (interrupt.requested()) {
       aborted.push({ id, reason: 'interrupted' });
       continue;
@@ -213,11 +224,9 @@ export async function executeClean(
       );
       if (warning !== null) warnings.push({ id, reason: warning });
       done.push(id);
-      if (step.action === 'quarantine') quarantinedBytes += fresh.sizeBytes;
-      else {
-        quarantinedBytes += step.keptBytes;
-        freedBytes += Math.max(0, fresh.sizeBytes - step.keptBytes);
-      }
+      const bytes = stepBytes(step, fresh.sizeBytes);
+      freedBytes += bytes.freed;
+      quarantinedBytes += bytes.quarantined;
     } catch (err) {
       aborted.push({ id, reason: message(err) });
     }

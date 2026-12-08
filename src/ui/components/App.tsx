@@ -2,9 +2,17 @@ import type { Ctx } from '../../core/types.js';
 import { useScan } from '../hooks/useScan.js';
 import { useUi } from '../hooks/useUi.js';
 import { ActionMenu } from './ActionMenu.js';
+import { CleanScreen } from './CleanScreen.js';
 import { MainScreen } from './MainScreen.js';
 
-export function App({ ctx }: { ctx: Ctx }) {
+// `forceExit` leaves the program after a second interrupt during a clean
+export function App({
+  ctx,
+  forceExit,
+}: {
+  ctx: Ctx;
+  forceExit: (code: number, text: string) => void;
+}) {
   const scan = useScan(ctx);
   const { state, rows, dispatch } = useUi(
     scan.items,
@@ -23,6 +31,20 @@ export function App({ ctx }: { ctx: Ctx }) {
         selected={opened.id in state.selected}
         refresh={scan.refresh}
         dispatch={dispatch}
+      />
+    );
+  }
+  if (screen.name === 'clean') {
+    return (
+      <CleanScreen
+        ctx={ctx}
+        items={scan.items}
+        selected={state.selected}
+        onClose={(cleaned) => {
+          dispatch({ type: 'cleanClosed', cleaned });
+          if (cleaned) scan.rescan();
+        }}
+        forceExit={forceExit}
       />
     );
   }
