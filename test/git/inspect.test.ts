@@ -99,6 +99,21 @@ describe('inspectWorktree', () => {
     expect(s?.handmadeIgnored).toEqual(['.env']);
   });
 
+  it('files under a folder whose own .gitignore is `*` are rebuildable (Husky v9)', async () => {
+    const wt = await repo.addWorktree('husky');
+    await mkdir(join(wt, '.husky', '_'), { recursive: true });
+    await writeFile(join(wt, '.husky', '_', '.gitignore'), '*');
+    await writeFile(join(wt, '.husky', '_', 'h'), '#!/bin/sh');
+    await mkdir(join(wt, 'gen', 'deep'), { recursive: true });
+    await writeFile(join(wt, 'gen', '.gitignore'), '# generated\n\n*  \n');
+    await writeFile(join(wt, 'gen', 'deep', 'x'), 'x');
+    await mkdir(join(wt, 'logs'));
+    await writeFile(join(wt, 'logs', '.gitignore'), '*.log\n');
+    await writeFile(join(wt, 'logs', 'a.log'), 'a');
+    const s = await inspectWorktree(run, wt, []);
+    expect(s.handmadeIgnored).toEqual(['logs/a.log']);
+  });
+
   it('is gone only when the main repo was deleted', async () => {
     const wt = await repo.addWorktree('gone');
     await rm(repo.main, { recursive: true });
