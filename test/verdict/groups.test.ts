@@ -135,7 +135,7 @@ describe('classify', () => {
 
   it('git-temp idle fail text uses the detector threshold', () => {
     const r = run(item('check', [bad('idle')], { kind: 'git-temp', lastUsed: daysAgo(0) }));
-    expect(r.blockers[0]?.text).toBe('used 0 h ago (threshold 1 h)');
+    expect(r.blockers[0]?.text).toBe('used 0h ago (threshold 1h)');
     const e = agedVerdict(
       { lastUsed: new Date(daysAgo(0)), inUse: false, maxAgeDays: 30, maxAgeHours: GIT_TEMP_HOURS },
       now,
@@ -157,5 +157,12 @@ describe('classify', () => {
   it('handmade without entries falls back to the evidence detail', () => {
     const r = run(item('check', [bad('handmade-ignored')]));
     expect(r.blockers[0]?.text).toBe('handmade-ignored detail');
+  });
+
+  it('keep item with an open PR keeps its review blocker', () => {
+    const r = run(item('keep', [{ check: 'review', status: 'fail', detail: 'PR #42 open' }]));
+    expect(r.blockers).toEqual([
+      { check: 'review', status: 'fail', text: 'PR #42 open', remedies: [] },
+    ]);
   });
 });

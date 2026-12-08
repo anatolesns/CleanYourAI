@@ -14,7 +14,7 @@ function idleBlocker(item: Item, e: Evidence, settings: Settings, now: Date): Bl
     return {
       check: 'idle',
       status: 'fail',
-      text: `used ${h} h ago (threshold ${GIT_TEMP_HOURS} h)`,
+      text: `used ${h}h ago (threshold ${GIT_TEMP_HOURS}h)`,
       remedies: ['ignore-age'],
     };
   }
@@ -65,7 +65,7 @@ export function classify(
 ): { group: Group; blockers: Blocker[] } {
   const open = item.evidence.filter((e) => e.status !== 'ok');
   const blockers = open
-    .filter((e) => !(e.check === 'review' && item.verdict !== 'check'))
+    .filter((e) => !(e.check === 'review' && e.status === 'unknown' && item.verdict !== 'check'))
     .map((e) => toBlocker(item, e, settings, now));
   if (item.verdict === 'safe') return { group: 'now', blockers };
   if (item.verdict === 'keep') return { group: 'keep', blockers };
