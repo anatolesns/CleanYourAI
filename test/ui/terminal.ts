@@ -36,9 +36,10 @@ export function mountInTerminal(tree: ReactElement, size: { columns: number; row
     async press(...keys: string[]) {
       for (const key of keys) {
         stdin.write(key);
-        await new Promise((r) => setTimeout(r, 15));
+        await new Promise((r) => setTimeout(r, 25));
       }
     },
+    rerender: (next: ReactElement) => app.rerender(next),
     unmount: () => app.unmount(),
   };
 }

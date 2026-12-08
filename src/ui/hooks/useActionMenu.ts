@@ -23,6 +23,8 @@ export function useActionMenu(
   entries: MenuEntry[],
   actions: Actions,
   dispatch: (action: UiAction) => void,
+  // while the terminal is too small only Escape and Ctrl-C act
+  limited = false,
 ) {
   const [cursor, setCursor] = useState(0);
   const [view, setView] = useState<MenuView>({ name: 'list' });
@@ -55,6 +57,7 @@ export function useActionMenu(
   useInput((input, key) => {
     if (view.name === 'checking') return;
     const action = keyAction(input, key);
+    if (limited && action?.type !== 'escape' && action?.type !== 'interrupt') return;
     if (view.name === 'input') {
       if (action?.type === 'escape' || action?.type === 'interrupt') setView({ name: 'list' });
       else if (action?.type === 'enter') void submit(view.value);

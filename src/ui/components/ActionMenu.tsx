@@ -5,11 +5,12 @@ import { formatBytes } from '../../output/text.js';
 import { sanitize } from '../format.js';
 import { useActionMenu } from '../hooks/useActionMenu.js';
 import { useItemActions } from '../hooks/useItemActions.js';
-import { useTerminalWidth } from '../hooks/useTerminalWidth.js';
+import { useFits } from '../hooks/useFits.js';
 import { menuEntries } from '../state/menu.js';
 import type { UiAction } from '../state/reducer.js';
 import { InfoView } from './InfoView.js';
 import { MenuList } from './MenuList.js';
+import { NarrowNotice } from './NarrowNotice.js';
 import { RebuildableInput } from './RebuildableInput.js';
 
 const FOOTER = {
@@ -32,10 +33,11 @@ export function ActionMenu({
   refresh: (id: string) => Promise<void>;
   dispatch: (action: UiAction) => void;
 }) {
-  const width = useTerminalWidth();
+  const { columns: width, fits, narrow } = useFits();
   const entries = menuEntries(item, selected, ctx.settings);
   const actions = useItemActions(ctx, refresh);
-  const { cursor, view } = useActionMenu(item, entries, actions, dispatch);
+  const { cursor, view } = useActionMenu(item, entries, actions, dispatch, !fits);
+  if (!fits) return <NarrowNotice narrow={narrow} />;
   return (
     <Box flexDirection="column" width={width}>
       <Text bold>

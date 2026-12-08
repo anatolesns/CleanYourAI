@@ -550,16 +550,36 @@ describe('clean', () => {
       seen.push(p),
     );
     const [first, second] = plan.steps.map((s) => s.item.id);
-    expect(seen).toEqual([
-      { index: 0, done: [], aborted: [] },
-      { index: 1, done: [first], aborted: [] },
-    ]);
+    // an interrupted step is not reported as starting
+    expect(seen).toEqual([{ index: 0, done: [], aborted: [] }]);
     expect(exits).toEqual([]);
     expect(res.done).toEqual([first]);
     expect(res.aborted).toEqual([{ id: second, reason: 'interrupted' }]);
     expect((await readJournal(ctx.paths)).map((e) => [e.action, e.id])).toEqual([
       ['remove-worktree', first],
     ]);
+  });
+  it('a stop during the re-check deletes nothing', async () => {
+    const { ctx, repo } = await setup();
+    const a = await repo.addWorktree('a');
+    await git(a, 'push', '-q', '-u', 'origin', 'a');
+    const plan = await planClean(ctx, 'all-safe', { offline: true });
+    const id = plan.steps[0]?.item.id;
+    const interrupt = createInterrupt({
+      warn: () => undefined,
+      exit: () => undefined,
+      waitFirst: true,
+    });
+    // the first git call of the clean is the offline re-check
+    const signalling: Runner = (cmd, args, opts) => {
+      if (cmd === 'git' && !interrupt.requested()) interrupt.onSignal('SIGINT');
+      return run(cmd, args, opts);
+    };
+    const res = await executeClean({ ...ctx, run: signalling }, plan, yes, interrupt);
+    expect(res.done).toEqual([]);
+    expect(res.aborted).toEqual([{ id, reason: 'interrupted' }]);
+    expect(await exists(a)).toBe(true);
+    expect(await readJournal(ctx.paths)).toEqual([]);
   });
 });
 

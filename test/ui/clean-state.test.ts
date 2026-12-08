@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { CleanPlan, CleanStep } from '../../src/actions/clean/index.js';
 import type { Item } from '../../src/core/types.js';
-import { cleanKey, cleanReducer, type CleanView } from '../../src/ui/state/clean.js';
+import {
+  cleanKey,
+  cleanReducer,
+  selectionOrder,
+  type CleanView,
+} from '../../src/ui/state/clean.js';
 
 const item: Item = {
   id: 'w1',
@@ -108,5 +113,22 @@ describe('clean flow state', () => {
       run: { notice: 'stopping', progress: { index: 1 } },
     });
     expect(cleanReducer(preview, { type: 'notice', text: 'x' })).toBe(preview);
+  });
+
+  it('orders the selection like the main list, unknown ids last', () => {
+    const at = (id: string, group: Item['group'], sizeBytes: number): Item => ({
+      ...item,
+      id,
+      group,
+      sizeBytes,
+    });
+    const items = [
+      at('s', 'soon', 5e6),
+      at('n1', 'now', 2e6),
+      at('n2', 'now', 9e6),
+      at('t', 'now', 10),
+    ];
+    const selected = { gone: {}, t: {}, s: {}, n1: {}, n2: {} };
+    expect(selectionOrder(items, selected)).toEqual(['n2', 'n1', 't', 's', 'gone']);
   });
 });

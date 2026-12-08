@@ -59,13 +59,13 @@ const sample: Item[] = [
   make('kept', 'keep', 569 * MB),
 ];
 
-function Harness({ items }: { items: Item[] }) {
+function Harness({ items, total = 9 }: { items: Item[]; total?: number }) {
   const { state, rows } = useUi(items, 0, () => undefined);
   const scan = {
     status: 'ready' as const,
     items,
     skipped: 0,
-    progress: { done: 2, total: 9 },
+    progress: { done: total === 0 ? 0 : 2, total },
     error: null,
   };
   return <MainScreen scan={scan} state={state} rows={rows} />;
@@ -137,6 +137,13 @@ describe('MainScreen', () => {
     await term.press(...Array<string>(50).fill(DOWN), LEFT);
     expect(term.frame()).toMatch(/> ◐ Safe in 3 days/);
     expect(term.frame()).toContain('CleanYourAI');
+  });
+
+  it('shows the check count only once there is something to count', () => {
+    const term = mountInTerminal(<Harness items={sample} total={0} />, { columns: 100, rows: 30 });
+    mounted.push(term.unmount);
+    expect(term.frame()).toContain('checking remotes…');
+    expect(term.frame()).not.toContain('(0/0)');
   });
 
   it('swaps the screen for a notice under 80 columns and comes back when widened', async () => {

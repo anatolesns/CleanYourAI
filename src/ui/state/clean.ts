@@ -4,7 +4,19 @@ import type {
   CleanResult,
   CleanStep,
 } from '../../actions/clean/index.js';
-import type { UiAction } from './reducer.js';
+import type { Item } from '../../core/types.js';
+import type { Choice, UiAction } from './reducer.js';
+import { buildRows } from './rows.js';
+
+// Selected ids in the order of the main list, every group open; unknown ids last
+export function selectionOrder(items: Item[], selected: Record<string, Choice>): string[] {
+  const open = { now: false, soon: false, decide: false, risk: false, keep: false };
+  const all = { now: true, soon: true, decide: true, risk: true, keep: true };
+  const listed = buildRows(items, { folded: open, smallOpen: all }, 0).flatMap((r) =>
+    r.kind === 'item' && r.item.id in selected ? [r.item.id] : [],
+  );
+  return [...listed, ...Object.keys(selected).filter((id) => !listed.includes(id))];
+}
 
 export interface RunState {
   plan: CleanPlan;

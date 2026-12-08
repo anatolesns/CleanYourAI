@@ -1,31 +1,23 @@
 import { basename } from 'node:path';
 import { Box, Text } from 'ink';
 import { useMemo } from 'react';
-import type { Ctx, Item } from '../../core/types.js';
+import type { Ctx } from '../../core/types.js';
 import { sanitize } from '../format.js';
-import { useClean } from '../hooks/useClean.js';
-import type { Choice } from '../state/reducer.js';
+import { useClean, type CleanInput } from '../hooks/useClean.js';
+import { useFits } from '../hooks/useFits.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { NarrowNotice } from './NarrowNotice.js';
 import { PreviewScreen } from './PreviewScreen.js';
 import { ProgressScreen } from './ProgressScreen.js';
 import { SummaryScreen } from './SummaryScreen.js';
 
 // The clean flow: preview, per-item confirmations, progress, summary
-export function CleanScreen({
-  ctx,
-  items,
-  selected,
-  onClose,
-  forceExit,
-}: {
-  ctx: Ctx;
-  items: Item[];
-  selected: Record<string, Choice>;
-  onClose: (cleaned: boolean) => void;
-  forceExit: (code: number, text: string) => void;
-}) {
-  const view = useClean(ctx, selected, onClose, forceExit);
+export function CleanScreen({ ctx, ...input }: { ctx: Ctx } & Omit<CleanInput, 'limited'>) {
+  const { fits, narrow } = useFits();
+  // a too small terminal hides the flow but never stops it
+  const view = useClean(ctx, { ...input, limited: !fits });
   const plan = 'plan' in view ? view.plan : 'run' in view ? view.run.plan : null;
+  const { items } = input;
   const names = useMemo(
     () =>
       new Map(
@@ -33,11 +25,16 @@ export function CleanScreen({
       ),
     [items, plan],
   );
+  if (!fits) return <NarrowNotice narrow={narrow} />;
   switch (view.name) {
     case 'planning':
       return (
         <Box flexDirection="column">
-          <Text> Preparing the clean… (checking remotes)</Text>
+          <Text>
+            {input.scanning
+              ? ' Preparing the clean… (waiting for the online check)'
+              : ' Preparing the clean… (checking remotes)'}
+          </Text>
           <Text dimColor> esc back</Text>
         </Box>
       );

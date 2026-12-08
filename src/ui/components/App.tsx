@@ -40,6 +40,7 @@ export function App({
         ctx={ctx}
         items={scan.items}
         selected={state.selected}
+        scanning={scan.progress !== null}
         onClose={(cleaned) => {
           dispatch({ type: 'cleanClosed', cleaned });
           if (cleaned) scan.rescan();

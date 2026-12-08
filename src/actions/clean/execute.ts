@@ -202,11 +202,11 @@ export async function executeClean(
   let quarantinedBytes = 0;
   for (const [index, step] of plan.steps.entries()) {
     const id = step.item.id;
-    onProgress({ index, done: [...done], aborted: [...aborted] });
     if (interrupt.requested()) {
       aborted.push({ id, reason: 'interrupted' });
       continue;
     }
+    onProgress({ index, done: [...done], aborted: [...aborted] });
     try {
       if (step.needsItemConfirm && !(await confirmItem(step))) {
         aborted.push({ id, reason: 'not confirmed' });
@@ -216,6 +216,11 @@ export async function executeClean(
       const reason = recheck(step, fresh);
       if (reason !== null || fresh === null) {
         aborted.push({ id, reason: reason ?? 'no longer exists' });
+        continue;
+      }
+      // a stop asked during the confirmation or the re-check
+      if (interrupt.requested()) {
+        aborted.push({ id, reason: 'interrupted' });
         continue;
       }
       const warning = await interrupt.critical(

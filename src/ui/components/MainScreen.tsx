@@ -2,8 +2,7 @@ import { Box, Text } from 'ink';
 import { useMemo } from 'react';
 import { formatBytes } from '../../output/text.js';
 import { selectionTotals, sanitize, truncate } from '../format.js';
-import { useTerminalRows } from '../hooks/useTerminalRows.js';
-import { useTerminalWidth } from '../hooks/useTerminalWidth.js';
+import { useFits } from '../hooks/useFits.js';
 import { useViewport } from '../hooks/useViewport.js';
 import type { Scan } from '../hooks/useScan.js';
 import type { UiState } from '../state/reducer.js';
@@ -15,8 +14,6 @@ import { RowLine } from './RowLine.js';
 
 // header, footer rule + selection + keys, and one spare line so Ink never clears the screen
 const CHROME_LINES = 1 + 3 + 1;
-const MIN_COLUMNS = 80;
-const MIN_ROWS = 16;
 
 export function MainScreen({
   scan,
@@ -27,8 +24,7 @@ export function MainScreen({
   state: UiState;
   rows: Row[];
 }) {
-  const columns = useTerminalWidth();
-  const termRows = useTerminalRows();
+  const { columns, rows: termRows, fits, narrow } = useFits();
   const height = Math.max(1, termRows - CHROME_LINES - DETAIL_LINES);
   const start = useViewport(state.cursor, rows.length, height);
   const selection = useMemo(
@@ -36,8 +32,8 @@ export function MainScreen({
     [scan.items, state.selected],
   );
   const total = useMemo(() => scan.items.reduce((n, i) => n + i.sizeBytes, 0), [scan.items]);
-  if (columns < MIN_COLUMNS || termRows < MIN_ROWS) {
-    return <NarrowNotice narrow={columns < MIN_COLUMNS} />;
+  if (!fits) {
+    return <NarrowNotice narrow={narrow} />;
   }
 
   const { progress, error } = scan;
@@ -45,7 +41,7 @@ export function MainScreen({
     error !== null
       ? sanitize(error)
       : progress !== null
-        ? `checking remotes… (${progress.done}/${progress.total})`
+        ? `checking remotes…${progress.total > 0 ? ` (${progress.done}/${progress.total})` : ''}`
         : scan.status === 'loading'
           ? 'scanning…'
           : '';

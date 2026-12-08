@@ -178,6 +178,21 @@ describe('ActionMenu', () => {
     expect(term.frame()).toContain('in use by node (pid 4121)');
   });
 
+  it('a narrow terminal shows a notice and ignores keys but Escape', async () => {
+    const { term } = await open(decide);
+    term.resize(70, 30);
+    await new Promise((r) => setTimeout(r, 50));
+    await term.press(DOWN, ENTER);
+    expect(term.frame()).toContain('Please widen the terminal');
+    term.resize(100, 30);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(term.frame()).toMatch(/> Select/);
+    term.resize(70, 30);
+    await new Promise((r) => setTimeout(r, 50));
+    await term.press(ESC);
+    expect(term.frame()).toBe('main {}');
+  });
+
   it('says so when there is nothing to do', async () => {
     const { term } = await open(make('keep', []));
     expect(term.frame()).toContain('Nothing to do for this item');

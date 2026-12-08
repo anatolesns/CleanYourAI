@@ -4,6 +4,8 @@ export interface Interrupt {
   requested(): boolean;
   critical<T>(fn: () => Promise<T>, label?: string): Promise<T>;
   onSignal(signal: NodeJS.Signals): void;
+  // the first signal received, if any
+  stoppedBy(): NodeJS.Signals | null;
 }
 
 // A signal during a critical step (a destructive action and its journal) lets it finish;
@@ -18,9 +20,11 @@ export function createInterrupt(io: {
 }): Interrupt {
   let depth = 0;
   let requested = false;
+  let first: NodeJS.Signals | null = null;
   let current: string | undefined;
   return {
     requested: () => requested,
+    stoppedBy: () => first,
     async critical(fn, label) {
       const outer = current;
       depth++;
@@ -33,6 +37,7 @@ export function createInterrupt(io: {
       }
     },
     onSignal(signal) {
+      first ??= signal;
       if ((depth > 0 || io.waitFirst === true) && !requested) {
         requested = true;
         io.warn(
