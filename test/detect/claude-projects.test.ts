@@ -51,6 +51,23 @@ describe('readSessionDirs', () => {
     expect(s?.cwd).toBeNull();
   });
 
+  it('treats a relative cwd as absent and keeps looking', async () => {
+    const { paths } = await setup();
+    const dir = join(paths.projectsDir, '-h-rel');
+    await transcript(dir, 'old.jsonl', ['{"cwd":"/h/abs"}'], new Date('2026-01-01'));
+    await transcript(
+      dir,
+      'new.jsonl',
+      ['{"cwd":"rel/path"}', '{"cwd":"."}'],
+      new Date('2026-02-01'),
+    );
+    const [s] = await readSessionDirs(paths);
+    expect(s?.cwd).toBe('/h/abs');
+    await transcript(dir, 'old.jsonl', ['{"cwd":"x"}'], new Date('2026-01-01'));
+    const [t] = await readSessionDirs(paths);
+    expect(t?.cwd).toBeNull();
+  });
+
   it('has null lastActivity without transcripts', async () => {
     const { paths } = await setup();
     await mkdir(join(paths.projectsDir, '-h-empty'), { recursive: true });

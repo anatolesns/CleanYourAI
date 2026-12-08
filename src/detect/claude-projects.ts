@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Paths } from '../core/types.js';
 
@@ -23,7 +23,7 @@ async function firstCwd(file: string): Promise<string | null> {
       try {
         const parsed: unknown = JSON.parse(line);
         if (typeof parsed === 'object' && parsed !== null && 'cwd' in parsed) {
-          if (typeof parsed.cwd === 'string') return parsed.cwd;
+          if (typeof parsed.cwd === 'string' && isAbsolute(parsed.cwd)) return parsed.cwd;
         }
       } catch {
         // skip unparseable lines
