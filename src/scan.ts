@@ -29,6 +29,7 @@ export interface ScanResult {
 
 type Plan = {
   id: string;
+  realPath: string;
   kind: ItemKind;
   path: string;
   lastUsed: Date | null;
@@ -118,11 +119,12 @@ async function plan(
   ]);
   const plans: Plan[] = [];
   const seen = new Set<string>();
-  const add = async (p: Omit<Plan, 'id'>): Promise<void> => {
-    const key = `${p.kind}\0${await real(p.path)}`;
+  const add = async (p: Omit<Plan, 'id' | 'realPath'>): Promise<void> => {
+    const realPath = await real(p.path);
+    const key = `${p.kind}\0${realPath}`;
     if (seen.has(key)) return;
     seen.add(key);
-    plans.push({ ...p, id: itemId(p.kind, p.path) });
+    plans.push({ ...p, id: itemId(p.kind, p.path), realPath });
   };
   for (const w of listed.flat().filter((w) => !w.isMain)) {
     if (await isDir(w.path)) {
@@ -264,11 +266,14 @@ function plainItem(
   return { verdict, evidence, lastUsed: p.lastUsed?.toISOString() ?? null };
 }
 
-// A user-dir is kept when any item found inside it is kept
-function keepContainers(items: Item[]): Item[] {
+// A user-dir is kept when any item found inside it is kept (compared on real paths)
+function keepContainers(items: Item[], plans: Plan[]): Item[] {
+  const realOf = new Map(plans.map((p) => [p.id, p.realPath]));
+  const within = (o: Item, i: Item): boolean =>
+    inside(realOf.get(o.id) ?? o.path, realOf.get(i.id) ?? i.path);
   return items.map((i) => {
     if (i.kind !== 'user-dir') return i;
-    const kept = items.filter((o) => o.verdict === 'keep' && inside(o.path, i.path));
+    const kept = items.filter((o) => o.verdict === 'keep' && within(o, i));
     if (kept.length === 0) return i;
     return {
       ...i,
@@ -288,10 +293,10 @@ function keepContainers(items: Item[]): Item[] {
 async function build(ctx: Ctx, opts: { offline: boolean; fetch: boolean; onlyId?: string }) {
   const found = await plan(ctx, opts.fetch);
   const selected = found.plans.filter((p) => opts.onlyId === undefined || p.id === opts.onlyId);
-  const containers = selected.filter((p) => p.kind === 'user-dir').map((p) => p.path);
+  const containers = selected.filter((p) => p.kind === 'user-dir').map((p) => p.realPath);
   // Items inside a selected user-dir are needed to judge it
   const plans = found.plans.filter(
-    (p) => selected.includes(p) || containers.some((c) => inside(p.path, c)),
+    (p) => selected.includes(p) || containers.some((c) => inside(p.realPath, c)),
   );
   const used = await pathsInUse(plans.map((p) => p.path));
   const items = await mapLimit(plans, async (p): Promise<Item> => {
@@ -311,7 +316,9 @@ async function build(ctx: Ctx, opts: { offline: boolean; fetch: boolean; onlyId?
     };
   });
   return {
-    items: keepContainers(items).filter((i) => opts.onlyId === undefined || i.id === opts.onlyId),
+    items: keepContainers(items, plans).filter(
+      (i) => opts.onlyId === undefined || i.id === opts.onlyId,
+    ),
     repos: found.repos,
   };
 }

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmod, lutimes, mkdir, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, lutimes, mkdir, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../src/core/config.js';
@@ -354,6 +354,24 @@ describe('user-dir containing git working trees', () => {
     );
     const one = await scanOne(ctx, dir?.id ?? '', { offline: true });
     expect(one?.verdict).toBe('keep');
+  });
+
+  it('a source reached through a symlink still sees the kept worktree inside', async () => {
+    const { ctx, root } = await setup();
+    const repo = await makeRepo(root);
+    await session(ctx.paths.projectsDir, '-main', repo.main);
+    const tools = join(root, 'real-src', 'tools');
+    await mkdir(tools, { recursive: true });
+    const wt = join(tools, 'wt');
+    await git(repo.main, 'worktree', 'add', '-q', '-b', 'wt', wt);
+    await writeFile(join(wt, 'wip.txt'), 'wip');
+    await ageTree(join(root, 'real-src'), OLD);
+    await symlink(join(root, 'real-src'), join(root, 'src'));
+    ctx.settings.sources = [join(root, 'src')];
+    const { items } = await scan(ctx, { offline: true });
+    const dir = items.find((i) => i.path === join(root, 'src', 'tools'));
+    expect(dir?.verdict).toBe('keep');
+    expect((await scanOne(ctx, dir?.id ?? '', { offline: true }))?.verdict).toBe('keep');
   });
 
   it('a user-dir holding a clean git working tree is check', async () => {
