@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -44,8 +44,15 @@ describe('journal', () => {
     await appendJournal(h.paths, entry('a', 'quarantine', '2026-01-01T00:00:00Z'));
     const file = join(h.paths.dataDir, 'journal.jsonl');
     const good = await readFile(file, 'utf8');
-    await writeFile(file, `not json\n${good}{"half":\n`);
+    await writeFile(file, `not json\n[1]\n{"x":1}\n${good}{"half":\n`);
     expect((await readJournal(h.paths)).map((e) => e.id)).toEqual(['a']);
+  });
+
+  it('rethrows read errors other than a missing file', async () => {
+    const h = await makeHome();
+    cleanups.push(h.cleanup);
+    await mkdir(join(h.paths.dataDir, 'journal.jsonl'), { recursive: true });
+    await expect(readJournal(h.paths)).rejects.toThrow();
   });
 
   it('latestFor returns the last entry for an id, or null', async () => {

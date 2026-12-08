@@ -22,6 +22,8 @@ const exists = (p: string): Promise<boolean> =>
     () => false,
   );
 
+class SourceRemovalError extends Error {}
+
 async function move(src: string, dest: string, renameFn: RenameFn): Promise<void> {
   try {
     await renameFn(src, dest);
@@ -35,7 +37,11 @@ async function move(src: string, dest: string, renameFn: RenameFn): Promise<void
     await rm(dest, { recursive: true, force: true });
     throw err;
   }
-  await rm(src, { recursive: true });
+  try {
+    await rm(src, { recursive: true });
+  } catch (err) {
+    throw new SourceRemovalError(`Copied to ${dest} but could not remove ${src}`, { cause: err });
+  }
 }
 
 function isManifest(v: unknown): v is Manifest {
@@ -77,19 +83,19 @@ export async function quarantine(
   const dir = join(root(paths), item.id);
   await mkdir(dir);
   try {
+    await writeManifest(dir, {
+      id: item.id,
+      originalPath: item.path,
+      movedAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + days * DAY_MS).toISOString(),
+      sizeBytes: item.sizeBytes,
+    });
     await move(item.path, join(dir, 'payload'), renameFn);
   } catch (err) {
-    await rm(dir, { recursive: true, force: true });
+    // After a full copy the quarantine holds the only complete data: keep it
+    if (!(err instanceof SourceRemovalError)) await rm(dir, { recursive: true, force: true });
     throw err;
   }
-  const manifest: Manifest = {
-    id: item.id,
-    originalPath: item.path,
-    movedAt: now.toISOString(),
-    expiresAt: new Date(now.getTime() + days * DAY_MS).toISOString(),
-    sizeBytes: item.sizeBytes,
-  };
-  await writeManifest(dir, manifest);
 }
 
 async function writeManifest(dir: string, manifest: Manifest): Promise<void> {
@@ -106,10 +112,12 @@ export async function restoreQuarantined(
   const manifest = await readManifest(paths, id);
   if (manifest === null) throw new Error(`Nothing in quarantine for ${id}`);
   const dest = manifest.originalPath;
+  const payload = join(root(paths), id, 'payload');
+  if (!(await exists(payload))) throw new Error(`Quarantined payload for ${id} is missing`);
   if (await exists(dest)) throw new Error(`Cannot restore: ${dest} already exists`);
   await mkdir(dirname(dest), { recursive: true });
-  await move(join(root(paths), id, 'payload'), dest, renameFn);
-  await rm(join(root(paths), id), { recursive: true, force: true });
+  await move(payload, dest, renameFn);
+  await rm(join(root(paths), id), { recursive: true, force: true }).catch(() => undefined);
   return dest;
 }
 

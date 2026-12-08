@@ -26,14 +26,23 @@ export async function readJournal(paths: Paths): Promise<JournalEntry[]> {
   let raw: string;
   try {
     raw = await readFile(file(paths), 'utf8');
-  } catch {
-    return [];
+  } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return [];
+    throw err;
   }
   const entries: JournalEntry[] = [];
   for (const line of raw.split('\n')) {
     if (line.trim() === '') continue;
     try {
-      entries.push(JSON.parse(line));
+      const parsed = JSON.parse(line);
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        'id' in parsed &&
+        typeof parsed.id === 'string'
+      ) {
+        entries.push(parsed);
+      }
     } catch {
       // skip unparseable line
     }

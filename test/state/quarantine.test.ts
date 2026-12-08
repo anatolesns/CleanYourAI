@@ -1,6 +1,16 @@
-import { mkdir, readFile, readdir, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  readFile,
+  readdir,
+  readlink,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '../../src/core/types.js';
 import {
   listQuarantine,
@@ -9,6 +19,11 @@ import {
   restoreQuarantined,
 } from '../../src/state/quarantine.js';
 import { makeHome } from '../helpers/fixtures.js';
+
+vi.mock('node:fs/promises', async (orig) => {
+  const actual = await orig<typeof import('node:fs/promises')>();
+  return { ...actual, writeFile: vi.fn(actual.writeFile) };
+});
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -168,5 +183,67 @@ describe('quarantine', () => {
     await quarantine(paths, itemAt('id1', dir, 100), t0, 7);
     expect(await purgeQuarantine(paths, t0, { onlyExpired: false })).toBe(100);
     expect(await listQuarantine(paths)).toEqual([]);
+  });
+
+  const exdev = () => Promise.reject(Object.assign(new Error('x'), { code: 'EXDEV' }));
+  const asRoot = process.getuid?.() === 0;
+
+  it.skipIf(asRoot)(
+    'keeps payload and manifest when source removal fails after a copy',
+    async () => {
+      const { paths, dir } = await setup();
+      const locked = join(dir, 'sub');
+      await chmod(locked, 0o555);
+      const q = join(paths.dataDir, 'quarantine', 'id1');
+      try {
+        await expect(quarantine(paths, itemAt('id1', dir), t0, 7, exdev)).rejects.toThrow();
+        expect(await readFile(join(q, 'payload', 'sub', 'b.txt'), 'utf8')).toBe('world');
+        expect(await exists(join(q, 'manifest.json'))).toBe(true);
+      } finally {
+        await chmod(locked, 0o755);
+        await chmod(join(q, 'payload', 'sub'), 0o755);
+      }
+    },
+  );
+
+  it.skipIf(asRoot)('removes the partial copy and keeps the source when cp fails', async () => {
+    const { paths, dir } = await setup();
+    await chmod(join(dir, 'sub', 'b.txt'), 0o000);
+    try {
+      await expect(quarantine(paths, itemAt('id1', dir), t0, 7, exdev)).rejects.toThrow();
+      expect(await readFile(join(dir, 'a.txt'), 'utf8')).toBe('hello');
+      expect(await exists(join(paths.dataDir, 'quarantine', 'id1'))).toBe(false);
+    } finally {
+      await chmod(join(dir, 'sub', 'b.txt'), 0o644);
+    }
+  });
+
+  it('leaves the source untouched when the manifest cannot be written', async () => {
+    const { paths, dir } = await setup();
+    vi.mocked(writeFile).mockRejectedValueOnce(new Error('disk full'));
+    await expect(quarantine(paths, itemAt('id1', dir), t0, 7)).rejects.toThrow('disk full');
+    expect(await readFile(join(dir, 'a.txt'), 'utf8')).toBe('hello');
+    expect(await exists(join(paths.dataDir, 'quarantine', 'id1'))).toBe(false);
+  });
+
+  it('handles a manifest without payload: listed, purgeable, restore reports it', async () => {
+    const { paths, dir } = await setup();
+    await quarantine(paths, itemAt('id1', dir, 7), t0, 7);
+    await rm(join(paths.dataDir, 'quarantine', 'id1', 'payload'), { recursive: true });
+    await rm(join(paths.home, 'work'), { recursive: true });
+    expect(await listQuarantine(paths)).toHaveLength(1);
+    await expect(restoreQuarantined(paths, 'id1')).rejects.toThrow('missing');
+    expect(await exists(join(paths.home, 'work'))).toBe(false);
+    expect(await purgeQuarantine(paths, t0, { onlyExpired: false })).toBe(7);
+    expect(await listQuarantine(paths)).toEqual([]);
+  });
+
+  it('restores through copy and remove on EXDEV', async () => {
+    const { paths, dir } = await setup();
+    await quarantine(paths, itemAt('id1', dir), t0, 7);
+    expect(await restoreQuarantined(paths, 'id1', exdev)).toBe(dir);
+    expect(await readFile(join(dir, 'sub', 'b.txt'), 'utf8')).toBe('world');
+    expect(await readlink(join(dir, 'link'))).toBe('a.txt');
+    expect(await exists(join(paths.dataDir, 'quarantine', 'id1'))).toBe(false);
   });
 });
