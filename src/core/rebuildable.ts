@@ -1,7 +1,19 @@
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './config.js';
 import type { Paths, Settings } from './types.js';
 
-const PRECIOUS = ['.git', '.ssh', '.gnupg', '.aws', '.claude', 'memory'];
+const PRECIOUS = [
+  '.git',
+  '.ssh',
+  '.gnupg',
+  '.aws',
+  '.claude',
+  'memory',
+  '.npmrc',
+  '.netrc',
+  '.kube',
+  '.docker',
+  '.pypirc',
+];
 const GENERIC = ['src', 'lib', 'docs', 'data', 'notes', 'config', 'app', 'packages'];
 
 export function validateRebuildable(pattern: string): string | null {
@@ -17,12 +29,16 @@ export function validateRebuildable(pattern: string): string | null {
   if (segments.some((seg) => seg === '' || seg === '.' || seg === '..')) {
     return bad('must not have empty, . or .. segments or start or end with /');
   }
-  if (segments.some((seg) => seg.startsWith('.env'))) {
+  if (segments.some((seg) => seg.toLowerCase().startsWith('.env'))) {
     return bad('must not contain a segment starting with .env');
   }
   if (
     segments.some(
-      (seg) => PRECIOUS.includes(seg) || /secret|credential|private|\.pem$|\.key$/i.test(seg),
+      (seg) =>
+        PRECIOUS.includes(seg.toLowerCase()) ||
+        /secret|credential|private|\.pem$|\.key$|id_(rsa|ed25519|ecdsa)|\.(p12|pfx|keystore|jks)$/i.test(
+          seg,
+        ),
     )
   ) {
     return bad('must not contain a segment that may hold secrets or agent data');

@@ -40,6 +40,11 @@ describe('validateRebuildable', () => {
     'my-credentials',
     'cert.pem',
     'id.key',
+    'config/.ENV',
+    '.GIT',
+    'Memory',
+    '.kube',
+    'keys/id_rsa',
   ])('rejects %j', (p) => {
     expect(validateRebuildable(p)).toEqual(expect.any(String));
   });
