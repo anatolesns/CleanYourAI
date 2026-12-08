@@ -45,15 +45,15 @@ describe('sanitize', () => {
 });
 
 describe('groupLabel', () => {
-  it('counts the days of the soonest item of the soon group', () => {
+  it('gives the days of the soonest item of the soon group as a lower bound', () => {
     const at = (days: number) => ({
       ...item('s', 'soon'),
       blockers: [
         { check: 'idle', status: 'fail' as const, text: 't', remedies: [], daysLeft: days },
       ],
     });
-    expect(groupLabel('soon', [at(5), at(2)])).toBe('◐ Safe in 2 days');
-    expect(groupLabel('soon', [at(1)])).toBe('◐ Safe in 1 day');
+    expect(groupLabel('soon', [at(5), at(2)])).toBe('◐ Safe soon (from 2 d)');
+    expect(groupLabel('soon', [at(1)])).toBe('◐ Safe soon (from 1 d)');
     expect(groupLabel('soon', [item('s', 'soon')])).toBe('◐ Safe soon');
     expect(groupLabel('risk', [])).toBe('○ Real risk');
   });

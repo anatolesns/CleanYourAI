@@ -106,8 +106,15 @@ export function renderStep(s: CleanStep, now: Date, quarantineDays: number): str
     );
     for (const c of s.memory.copies) lines.push(`    ${c.from} -> ${c.to}`);
   }
-  if (s.deleteBranch && item.worktree?.branch != null)
-    lines.push(`  branch ${item.worktree.branch} will be deleted (its tip is on a remote)`);
+  const branch = item.worktree?.branch;
+  if (s.deleteBranch && branch != null)
+    lines.push(`  branch ${branch} will be deleted (its tip is on a remote)`);
+  else if (
+    branch != null &&
+    s.action === 'remove-worktree' &&
+    item.evidence.some((e) => e.check === 'pushed' && e.status === 'fail')
+  )
+    lines.push(`  branch ${branch} kept: its commits exist only on this machine`);
   if (s.rescueBranch !== null) lines.push(`  rescue branch ${s.rescueBranch} keeps the commits`);
   for (const e of item.evidence.filter((e) => e.status !== 'ok')) {
     lines.push(`  ${e.status === 'fail' ? '!' : '?'} ${e.check}: ${e.detail}`);

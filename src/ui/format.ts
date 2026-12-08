@@ -9,8 +9,6 @@ export const sanitize = (text: string): string => text.replace(/\p{Cc}/gu, '?');
 const segmenter = new Intl.Segmenter();
 const graphemes = (text: string): string[] => Array.from(segmenter.segment(text), (g) => g.segment);
 
-export const displayWidth = (text: string): number => stringWidth(text);
-
 // Keeps whole characters whose total display width fits
 function fit(parts: string[], max: number, fromEnd = false): string {
   const ordered = fromEnd ? [...parts].reverse() : parts;
@@ -51,7 +49,7 @@ export function groupLabel(group: Group, items: Item[]): string {
       return '● Safe now';
     case 'soon': {
       const days = daysLeft(items);
-      return days === null ? '◐ Safe soon' : `◐ Safe in ${plural(days, 'day')}`;
+      return days === null ? '◐ Safe soon' : `◐ Safe soon (from ${days} d)`;
     }
     case 'decide':
       return '◐ Your call';

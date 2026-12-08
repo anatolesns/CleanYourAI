@@ -144,6 +144,27 @@ describe('renderPlan', () => {
     expect(text).toContain('Total: 646 MB');
   });
 
+  it('says a branch is kept when its commits are on no remote', () => {
+    const wt = (pushed: 'ok' | 'fail', deleteBranch = false) =>
+      renderPlan(
+        plan([
+          step({
+            deleteBranch,
+            item: item({
+              verdict: 'check',
+              worktree: { repoPath: '/r', remoteUrl: null, branch: 'feat', head: 'abc' },
+              evidence: [{ check: 'pushed', status: pushed, detail: 'x' }],
+            }),
+          }),
+        ]),
+        NOW,
+        7,
+      );
+    expect(wt('fail')).toContain('branch feat kept: its commits exist only on this machine');
+    expect(wt('ok', true)).not.toContain('kept: its commits');
+    expect(wt('ok')).not.toContain('kept: its commits');
+  });
+
   it('says "cannot be restored" only when nothing can come back', () => {
     expect(renderPlan(plan([step({ restorable: false })]), NOW, 7)).toContain('cannot be restored');
     expect(renderPlan(plan([step({ action: 'quarantine' })]), NOW, 7)).not.toMatch(/restore/);

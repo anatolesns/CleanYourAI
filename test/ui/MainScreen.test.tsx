@@ -89,7 +89,7 @@ describe('MainScreen', () => {
     expect(frame).toContain('checking remotes… (2/9)');
     expect(frame).toContain('● Safe now');
     expect(frame).toContain('▸ 5 items');
-    expect(frame).toContain('◐ Safe in 2 days');
+    expect(frame).toContain('◐ Safe soon (from 2 d)');
     expect(frame).toContain('feat-3737-55dc50 · 677 MB · in 2 d');
     expect(frame).toContain('+ 157 small Claude files · 9.4 MB');
     expect(frame).toContain('◐ Your call');
@@ -135,7 +135,7 @@ describe('MainScreen', () => {
     await term.press(...Array<string>(40).fill(UP));
     expect(term.frame()).toMatch(/> {3}\[ \] wt-019/);
     await term.press(...Array<string>(50).fill(DOWN), LEFT);
-    expect(term.frame()).toMatch(/> ◐ Safe in 3 days/);
+    expect(term.frame()).toMatch(/> ◐ Safe soon \(from 3 d\)/);
     expect(term.frame()).toContain('CleanYourAI');
   });
 

@@ -86,11 +86,16 @@ describe('checkOnline', () => {
 
   it('does not fetch for an item without a repo', async () => {
     const { ctx, fetches } = await setup();
-    const dir = join(ctx.paths.home, '.claude', 'tmp-x');
+    const dir = join(ctx.paths.claudeDir, 'debug', 'old');
     await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'f'), 'x');
+    const old = new Date('2020-01-01');
+    await utimes(join(dir, 'f'), old, old);
+    await utimes(dir, old, old);
     const items = (await scan(ctx, { offline: true })).items.filter(
       (i) => i.worktree?.repoPath == null,
     );
+    expect(items.length).toBeGreaterThan(0);
     for (const i of items) await checkOnline(ctx, i.id);
     expect(fetches).toEqual([]);
   });
