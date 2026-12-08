@@ -157,7 +157,8 @@ async function worktreeItem(
   const path = await real(p.path);
   const mine: SessionDir[] = [];
   for (const s of sessions) if (s.cwd !== null && (await real(s.cwd)) === path) mine.push(s);
-  const git = await inspectWorktree(ctx.run, p.path, ctx.settings.rebuildable);
+  const inspection = await inspectWorktree(ctx.run, p.path, ctx.settings.rebuildable);
+  const git = inspection.status === 'ok' ? inspection.git : null;
   const lastUsed = newest(git?.trackedLastModified ?? null, ...mine.map((s) => s.lastActivity));
   const forge =
     git === null || offline ? UNKNOWN_FORGE : await forgeStatus(ctx.run, git.remoteUrl, git.branch);
@@ -171,7 +172,7 @@ async function worktreeItem(
           head: git.head,
         };
   const { verdict, evidence } = worktreeVerdict(
-    { git, forge, inUse, lastUsed },
+    { inspection, forge, inUse, lastUsed },
     ctx.settings,
     ctx.now(),
   );

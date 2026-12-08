@@ -424,14 +424,14 @@ describe('clean', () => {
     expect(await readJournal(ctx.paths)).toEqual([]);
   });
 
-  it('a worktree whose main repo is gone is not restorable and is quarantined, not deleted', async () => {
+  it('a worktree whose main repo is gone is quarantined (restorable), not deleted', async () => {
     const { ctx, root, repo } = await setup();
     const wt = await repo.addWorktree('lost');
     await rm(repo.main, { recursive: true });
     ctx.settings.sources = [root];
     const id = await idOf(ctx, wt);
     const plan = await planClean(ctx, [id], { offline: true });
-    expect(plan.steps[0]).toMatchObject({ restorable: false, needsItemConfirm: true });
+    expect(plan.steps[0]).toMatchObject({ restorable: true, needsItemConfirm: true });
     const res = await executeClean(ctx, plan, yes);
     expect(res.done).toEqual([id]);
     expect((await listQuarantine(ctx.paths)).map((q) => q.originalPath)).toEqual([wt]);
@@ -483,5 +483,20 @@ describe('clean', () => {
     expect(plan.refused).toEqual([
       { id, reason: expect.stringContaining(`contains kept items: ${wt}`) },
     ]);
+  });
+
+  it('a worktree git cannot inspect is refused, never quarantined', async () => {
+    const { ctx, repo } = await setup();
+    const wt = await repo.addWorktree('broken');
+    await git(wt, 'push', '-q', '-u', 'origin', 'broken');
+    const gitdir = (await git(wt, 'rev-parse', '--absolute-git-dir')).trim();
+    await writeFile(join(gitdir, 'index'), 'garbage');
+    const id = await idOf(ctx, wt);
+    const plan = await planClean(ctx, [id], { offline: true });
+    expect(plan.steps).toEqual([]);
+    expect(plan.refused).toEqual([
+      { id, reason: expect.stringMatching(/^git inspection failed: /) },
+    ]);
+    expect(await exists(wt)).toBe(true);
   });
 });

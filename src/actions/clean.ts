@@ -52,6 +52,10 @@ const problems = (item: Item, ignore: string[] = []): string =>
     .map((e) => e.detail)
     .join('; ');
 
+// Git could not inspect it: nothing can be decided, not even that its repo is gone
+const gitFailure = (item: Item): string | null =>
+  item.evidence.find((e) => e.check === 'repo' && e.status === 'unknown')?.detail ?? null;
+
 const isMerged = (item: Item): boolean =>
   item.evidence.some(
     (e) => e.check === 'review' && e.status === 'ok' && e.detail.endsWith(' merged'),
@@ -139,12 +143,15 @@ async function planStep(ctx: Ctx, item: Item, all: SessionDir[]): Promise<CleanS
     return { ...base, action: 'archive-sessions', memory, needsItemConfirm: confirm };
   }
   if (item.kind !== 'worktree') return { ...base, action: 'quarantine', needsItemConfirm: confirm };
+  const failure = gitFailure(item);
+  if (failure !== null) return failure;
   const facts = await worktreeFacts(ctx, item);
   if (facts.risk !== null) return facts.risk;
   const branch = item.worktree?.branch ?? null;
   // `worktree remove --force` deletes hand-made ignored files for good
   const handmade = item.evidence.some((e) => e.check === 'handmade-ignored' && e.status !== 'ok');
-  const restorable = facts.folder ? facts.onRemote : !handmade;
+  // A quarantined folder comes back whole
+  const restorable = facts.folder || !handmade;
   return {
     ...base,
     action: 'remove-worktree',
@@ -253,6 +260,8 @@ async function mergeAndArchive(ctx: Ctx, item: Item, repo: string | null): Promi
 // Returns a warning when the worktree is gone but the journal could not be written
 async function removeWorktree(ctx: Ctx, step: CleanStep, item: Item): Promise<string | null> {
   const wt = item.worktree ?? { repoPath: null, remoteUrl: null, branch: null, head: '' };
+  const failure = gitFailure(item);
+  if (failure !== null) throw new Error(failure);
   const facts = await worktreeFacts(ctx, item);
   if (facts.risk !== null) throw new Error(facts.risk);
   const repo = facts.folder ? null : facts.repo;

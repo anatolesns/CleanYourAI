@@ -1,8 +1,8 @@
-import { stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { GIT_ENV } from '../core/exec.js';
 import { exists } from '../core/fs.js';
-import type { Runner } from '../core/types.js';
+import type { RunResult, Runner } from '../core/types.js';
 
 export interface GitState {
   mainRepoPath: string | null;
@@ -16,6 +16,9 @@ export interface GitState {
   lastCommitAt: Date | null;
   trackedLastModified: Date | null;
 }
+
+export type Inspection =
+  { status: 'ok'; git: GitState } | { status: 'gone' } | { status: 'failed'; reason: string };
 
 const lines = (s: string): string[] => s.split('\n').filter((l) => l !== '');
 
@@ -49,14 +52,31 @@ async function newestMtime(dir: string, files: string[]): Promise<Date | null> {
   return newest === null ? null : new Date(newest);
 }
 
+// Gone only when the `.git` file points to a gitdir or common dir that no longer exists
+async function repoGone(path: string): Promise<boolean> {
+  const text = await readFile(join(path, '.git'), 'utf8').catch(() => null);
+  const gitdir = text === null ? undefined : /^gitdir:\s*(.+?)\s*$/m.exec(text)?.[1];
+  if (gitdir === undefined) return false;
+  const dir = resolve(path, gitdir);
+  if (!(await exists(dir))) return true;
+  const common = (await readFile(join(dir, 'commondir'), 'utf8').catch(() => '')).trim();
+  return common !== '' && !(await exists(resolve(dir, common)));
+}
+
+const failure = (r: RunResult): string =>
+  r.timedOut
+    ? 'timed out'
+    : (r.stderr.split('\n').find((l) => l.trim() !== '') ?? `exit ${String(r.code)}`).trim();
+
 export async function inspectWorktree(
   run: Runner,
   path: string,
   rebuildable: string[],
-): Promise<GitState | null> {
+): Promise<Inspection> {
+  if (await repoGone(path)) return { status: 'gone' };
   const git = (...args: string[]) => run('git', args, { cwd: path, env: GIT_ENV });
   const [common, head, status, stash, remotes, tracked] = await Promise.all([
-    git('rev-parse', '--path-format=absolute', '--git-common-dir'),
+    git('rev-parse', '--git-common-dir'),
     git('rev-parse', 'HEAD'),
     git(
       'status',
@@ -70,7 +90,8 @@ export async function inspectWorktree(
     git('branch', '-r', '--contains', 'HEAD'),
     git('ls-files', '-z'),
   ]);
-  if ([common, head, status, stash, remotes, tracked].some((r) => r.code !== 0)) return null;
+  const failed = [common, head, status, stash, remotes, tracked].find((r) => r.code !== 0);
+  if (failed !== undefined) return { status: 'failed', reason: failure(failed) };
 
   const [branchRes, urlRes, logRes] = await Promise.all([
     git('symbolic-ref', '--short', '-q', 'HEAD'),
@@ -83,9 +104,9 @@ export async function inspectWorktree(
       ? ['On (no branch):', 'WIP on (no branch):']
       : [`On ${branch}:`, `WIP on ${branch}:`];
   const { dirtyCount, ignored } = parseStatus(status.stdout);
-  const mainRepo = dirname(common.stdout.trim());
+  const mainRepo = dirname(resolve(path, common.stdout.trim()));
 
-  return {
+  const state: GitState = {
     mainRepoPath: (await exists(mainRepo)) ? mainRepo : null,
     remoteUrl: urlRes.code === 0 ? urlRes.stdout.trim() || null : null,
     branch,
@@ -108,6 +129,7 @@ export async function inspectWorktree(
       tracked.stdout.split('\0').filter((f) => f !== ''),
     ),
   };
+  return { status: 'ok', git: state };
 }
 
 export async function listWorktrees(

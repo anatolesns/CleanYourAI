@@ -3,8 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { run } from '../../src/core/exec.js';
+import type { Runner } from '../../src/core/types.js';
 import { DEFAULT_SETTINGS } from '../../src/core/config.js';
-import { fetchRepo, inspectWorktree, lastFetchAt, listWorktrees } from '../../src/git/inspect.js';
+import {
+  fetchRepo,
+  inspectWorktree as inspect,
+  lastFetchAt,
+  listWorktrees,
+} from '../../src/git/inspect.js';
 import { git, makeRepo } from '../helpers/fixtures.js';
 
 let root: string;
@@ -20,6 +26,12 @@ async function commit(cwd: string, file: string): Promise<void> {
   await writeFile(join(cwd, file), `${file}\n`);
   await git(cwd, 'add', file);
   await git(cwd, 'commit', '-q', '-m', file);
+}
+
+async function inspectWorktree(r: Runner, path: string, rebuildable: string[]) {
+  const res = await inspect(r, path, rebuildable);
+  if (res.status !== 'ok') throw new Error(`inspection ${res.status}`);
+  return res.git;
 }
 
 describe('inspectWorktree', () => {
@@ -87,14 +99,35 @@ describe('inspectWorktree', () => {
     expect(s?.handmadeIgnored).toEqual(['.env']);
   });
 
-  it('returns null when the main repo was deleted', async () => {
+  it('is gone only when the main repo was deleted', async () => {
     const wt = await repo.addWorktree('gone');
     await rm(repo.main, { recursive: true });
-    expect(await inspectWorktree(run, wt, [])).toBeNull();
+    expect(await inspect(run, wt, [])).toEqual({ status: 'gone' });
   });
 
-  it('returns null outside a repository', async () => {
-    expect(await inspectWorktree(run, root, [])).toBeNull();
+  it('any other git failure is a failed inspection with the first stderr line', async () => {
+    const wt = await repo.addWorktree('broken');
+    const gitdir = (await git(wt, 'rev-parse', '--absolute-git-dir')).trim();
+    await writeFile(join(gitdir, 'index'), 'garbage');
+    const res = await inspect(run, wt, []);
+    expect(res.status).toBe('failed');
+    expect(res.status === 'failed' && res.reason).toMatch(/^(fatal|error): .*index/);
+    expect(res.status === 'failed' && res.reason).not.toContain('\n');
+  });
+
+  it('outside a repository is a failed inspection, not a gone repo', async () => {
+    expect((await inspect(run, root, [])).status).toBe('failed');
+  });
+
+  it('does not use --path-format (git < 2.31)', async () => {
+    const wt = await repo.addWorktree('old-git');
+    const calls: string[][] = [];
+    const rec: Runner = (cmd, args, opts) => {
+      calls.push(args);
+      return run(cmd, args, opts);
+    };
+    expect((await inspectWorktree(rec, wt, [])).mainRepoPath).toBe(repo.main);
+    expect(calls.flat().some((a) => a.startsWith('--path-format'))).toBe(false);
   });
 });
 

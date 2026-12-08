@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/core/config.js';
-import type { GitState } from '../../src/git/inspect.js';
+import type { GitState, Inspection } from '../../src/git/inspect.js';
 import type { ForgeStatus } from '../../src/git/forge.js';
 import { worktreeVerdict } from '../../src/verdict/worktree.js';
 
@@ -31,6 +31,7 @@ const forge = (state: ForgeStatus['state'] = 'none'): ForgeStatus => ({
 const run = (
   over: {
     git?: GitState | null;
+    inspection?: Inspection;
     forge?: ForgeStatus;
     inUse?: boolean;
     lastUsed?: Date | null;
@@ -38,11 +39,12 @@ const run = (
 ) =>
   worktreeVerdict(
     {
-      git: git(),
-      forge: forge(),
-      inUse: false,
-      lastUsed: daysAgo(9),
-      ...over,
+      inspection:
+        over.inspection ??
+        (over.git === null ? { status: 'gone' } : { status: 'ok', git: over.git ?? git() }),
+      forge: over.forge ?? forge(),
+      inUse: over.inUse ?? false,
+      lastUsed: over.lastUsed === undefined ? daysAgo(9) : over.lastUsed,
     },
     DEFAULT_SETTINGS,
     now,
@@ -118,6 +120,16 @@ describe('worktreeVerdict', () => {
     const r = run({ git: null });
     expect(r.verdict).toBe('check');
     expect(status(r, 'repo')).toBe('fail');
+  });
+
+  it('check: git inspection failed is unknown, not a gone repo', () => {
+    const r = run({ inspection: { status: 'failed', reason: 'fatal: bad index' } });
+    expect(r.verdict).toBe('check');
+    expect(r.evidence.find((e) => e.check === 'repo')).toEqual({
+      check: 'repo',
+      status: 'unknown',
+      detail: 'git inspection failed: fatal: bad index',
+    });
   });
 
   it('check: lastUsed null', () => {

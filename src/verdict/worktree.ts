@@ -1,6 +1,6 @@
 import type { Evidence, Settings, Verdict } from '../core/types.js';
 import type { ForgeStatus } from '../git/forge.js';
-import type { GitState } from '../git/inspect.js';
+import type { GitState, Inspection } from '../git/inspect.js';
 import { idleEvidence, inUseEvidence } from './aged.js';
 
 function gitEvidence(git: GitState, forge: ForgeStatus): Evidence[] {
@@ -60,17 +60,31 @@ function reviewEvidence(forge: ForgeStatus): Evidence {
   }
 }
 
+function repoEvidence(inspection: Inspection): Evidence {
+  switch (inspection.status) {
+    case 'ok':
+      return { check: 'repo', status: 'ok', detail: 'origin repository found' };
+    case 'gone':
+      return { check: 'repo', status: 'fail', detail: 'origin repository not found' };
+    case 'failed':
+      return {
+        check: 'repo',
+        status: 'unknown',
+        detail: `git inspection failed: ${inspection.reason}`,
+      };
+  }
+}
+
 export function worktreeVerdict(
-  f: { git: GitState | null; forge: ForgeStatus; inUse: boolean; lastUsed: Date | null },
+  f: { inspection: Inspection; forge: ForgeStatus; inUse: boolean; lastUsed: Date | null },
   s: Settings,
   now: Date,
 ): { verdict: Verdict; evidence: Evidence[] } {
   const idle = idleEvidence(f.lastUsed, s.worktreeDays * 24, now);
+  const git = f.inspection.status === 'ok' ? f.inspection.git : null;
   const evidence: Evidence[] = [
-    f.git === null
-      ? { check: 'repo', status: 'fail', detail: 'origin repository not found' }
-      : { check: 'repo', status: 'ok', detail: 'origin repository found' },
-    ...(f.git === null ? [] : gitEvidence(f.git, f.forge)),
+    repoEvidence(f.inspection),
+    ...(git === null ? [] : gitEvidence(git, f.forge)),
     reviewEvidence(f.forge),
     idle,
     inUseEvidence(f.inUse),
@@ -79,7 +93,7 @@ export function worktreeVerdict(
   const keep =
     f.inUse ||
     f.forge.state === 'open' ||
-    (f.git !== null && (f.git.dirtyCount > 0 || f.git.stashCount > 0));
+    (git !== null && (git.dirtyCount > 0 || git.stashCount > 0));
   if (keep) return { verdict: 'keep', evidence };
   return {
     verdict: evidence.every((e) => e.check === 'review' || e.status === 'ok') ? 'safe' : 'check',
