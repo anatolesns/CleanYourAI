@@ -200,6 +200,23 @@ describe('archives', () => {
     expect(await exists(a.dir)).toBe(true);
   });
 
+  it('an index entry whose id could leave the archives is corrupt and purges nothing', async () => {
+    const { ctx, paths } = await setup();
+    const file = join(paths.dataDir, 'archives', 'index.json');
+    await mkdir(join(paths.dataDir, 'archives'), { recursive: true });
+    const entry = {
+      id: '..',
+      originalDirs: ['/x'],
+      createdAt: '2020-01-01T00:00:00Z',
+      expiresAt: '2020-01-02T00:00:00Z',
+      sizeBytes: 1,
+      pinnedMemory: false,
+    };
+    await writeFile(file, JSON.stringify([entry]));
+    await expect(purgeArchives(ctx, { onlyExpired: true })).rejects.toThrow(file);
+    expect(await exists(file)).toBe(true);
+  });
+
   it('stats are zero without archives', async () => {
     const { paths } = await setup();
     expect(await archiveStats(paths)).toEqual({ count: 0, bytes: 0 });

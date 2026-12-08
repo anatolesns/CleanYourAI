@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { checkOnline } from '../../actions/online.js';
 import { renderItem, renderScan } from '../../output/text.js';
 import { scan, scanOne } from '../../scan/index.js';
 import type { Cli } from '../context.js';
@@ -30,7 +31,9 @@ export function registerScanShow(program: Command, cli: Cli): void {
     .option('--offline', 'do not query forges')
     .action(async (id: string, o: { json?: boolean; offline?: boolean }) => {
       const ctx = await begin(false);
-      const item = await scanOne(ctx, id, { offline: o.offline === true });
+      const item = o.offline
+        ? await scanOne(ctx, id, { offline: true })
+        : await checkOnline(ctx, id);
       if (item === null) {
         err(`cya: no item ${id}`);
         cli.code = 1;

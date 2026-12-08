@@ -1,5 +1,6 @@
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { assertSafeId, isSafeId } from '../core/ids.js';
 import type { Item, Paths } from '../core/types.js';
 
 export interface Manifest {
@@ -54,6 +55,7 @@ function isManifest(v: unknown): v is Manifest {
     v !== null &&
     'id' in v &&
     typeof v.id === 'string' &&
+    isSafeId(v.id) &&
     'originalPath' in v &&
     typeof v.originalPath === 'string' &&
     'movedAt' in v &&
@@ -68,6 +70,7 @@ function isManifest(v: unknown): v is Manifest {
 }
 
 export async function readManifest(paths: Paths, id: string): Promise<Manifest | null> {
+  if (!isSafeId(id)) return null;
   try {
     const data: unknown = JSON.parse(
       await readFile(join(root(paths), id, 'manifest.json'), 'utf8'),
@@ -85,6 +88,7 @@ export async function quarantine(
   days: number,
   renameFn: RenameFn = rename,
 ): Promise<void> {
+  assertSafeId(item.id);
   await mkdir(root(paths), { recursive: true });
   const dir = join(root(paths), item.id);
   await mkdir(dir);
@@ -115,6 +119,7 @@ export async function restoreQuarantined(
   id: string,
   renameFn: RenameFn = rename,
 ): Promise<string> {
+  assertSafeId(id);
   const manifest = await readManifest(paths, id);
   if (manifest === null) throw new Error(`Nothing in quarantine for ${id}`);
   if (manifest.entries !== undefined) {

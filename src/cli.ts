@@ -2,14 +2,12 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { exitAfter } from './core/exec.js';
-import { processInterrupt } from './core/interrupt.js';
+import { listenStopSignals, processInterrupt } from './core/interrupt.js';
 import { main } from './cli/main.js';
 
 const entry = process.argv[1];
 if (entry !== undefined && realpathSync(entry) === fileURLToPath(import.meta.url)) {
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.on(signal, () => processInterrupt.onSignal(signal));
-  }
+  listenStopSignals(process, processInterrupt);
   const code = await main(process.argv.slice(2), {
     stdin: process.stdin,
     stdout: process.stdout,

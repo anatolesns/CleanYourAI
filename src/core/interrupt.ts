@@ -50,9 +50,24 @@ export function createInterrupt(io: {
       io.warn(
         `cya: interrupted${killed > 0 ? `, stopped ${killed} running command(s)` : ''}${current === undefined ? '' : ` while cleaning ${current}, which may be incomplete`}; the journal lists what was done`,
       );
-      io.exit(signal === 'SIGINT' ? 130 : 143);
+      io.exit(signalExitCode(signal));
     },
   };
+}
+
+// SIGHUP (terminal closed) stops like SIGTERM; any other signal counts as SIGTERM
+export function signalExitCode(signal: NodeJS.Signals): number {
+  if (signal === 'SIGINT') return 130;
+  return signal === 'SIGHUP' ? 129 : 143;
+}
+
+export function listenStopSignals(
+  target: { on(event: NodeJS.Signals, listener: () => void): unknown },
+  interrupt: Interrupt,
+): void {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    target.on(signal, () => interrupt.onSignal(signal));
+  }
 }
 
 export const processInterrupt = createInterrupt({

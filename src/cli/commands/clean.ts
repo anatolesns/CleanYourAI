@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { executeClean, planClean } from '../../actions/clean/index.js';
+import { signalExitCode } from '../../core/interrupt.js';
 import { formatBytes, renderPlan } from '../../output/text.js';
 import { createPrompter } from '../../prompt.js';
 import { NO_TTY, type Cli } from '../context.js';
@@ -75,7 +76,7 @@ export function registerClean(program: Command, cli: Cli): void {
           );
           for (const a of res.aborted) out(`Aborted ${a.id}: ${a.reason}`);
           for (const w of res.warnings) out(`Warning ${w.id}: ${w.reason}`);
-          if (interrupt.requested()) cli.code = 130;
+          if (interrupt.requested()) cli.code = signalExitCode(interrupt.stoppedBy() ?? 'SIGINT');
           else if (res.aborted.length > 0) cli.code = 1;
         } finally {
           prompter.close();

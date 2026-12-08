@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { exists } from '../core/fs.js';
+import { isSafeId } from '../core/ids.js';
 import type { Ctx, Paths } from '../core/types.js';
 import type { SessionDir } from '../detect/claude-projects.js';
 import { tarCreate, tarExtract } from '../platform/linux.js';
@@ -27,6 +28,7 @@ function isEntry(v: unknown): v is ArchiveEntry {
     v !== null &&
     'id' in v &&
     typeof v.id === 'string' &&
+    isSafeId(v.id) &&
     'originalDirs' in v &&
     Array.isArray(v.originalDirs) &&
     v.originalDirs.every((d) => typeof d === 'string') &&
@@ -85,8 +87,7 @@ export async function archiveSessions(
   keepMemory: boolean,
 ): Promise<void> {
   const { paths } = ctx;
-  if (id === '' || id.includes('/') || id.includes('..'))
-    throw new Error(`Invalid archive id ${id}`);
+  if (!isSafeId(id)) throw new Error(`Invalid archive id ${id}`);
   if (dirs.length === 0) throw new Error('Nothing to archive');
   if (new Set(dirs.map((d) => basename(d.dir))).size !== dirs.length) {
     throw new Error('Two session folders share the same name');

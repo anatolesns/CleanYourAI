@@ -1,6 +1,6 @@
 import { GIT_ENV } from '../core/exec.js';
 import { exists } from '../core/fs.js';
-import { itemId } from '../core/ids.js';
+import { assertSafeId, itemId } from '../core/ids.js';
 import type { Ctx, ItemKind } from '../core/types.js';
 import { hasArchive, restoreArchive } from '../state/archive.js';
 import { appendJournal, readJournal, type JournalEntry } from '../state/journal.js';
@@ -77,6 +77,7 @@ async function restoreKept(ctx: Ctx, id: string, worktreePath: string): Promise<
 }
 
 export async function restore(ctx: Ctx, id: string): Promise<string> {
+  assertSafeId(id);
   const manifest = await readManifest(ctx.paths, id);
   if (manifest?.entries !== undefined) return restoreKept(ctx, id, manifest.originalPath);
   const mine = (await readJournal(ctx.paths)).filter((e) => e.id === id);

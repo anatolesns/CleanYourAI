@@ -392,6 +392,35 @@ describe('cli', () => {
     expect(await exists(q)).toBe(false);
   });
 
+  it('restore and purge refuse an id that could leave the quarantine, touching nothing', async () => {
+    const { call, home } = await setup('y\n');
+    // a quarantine-like folder next to the quarantine, reachable as ../x
+    const outside = join(home.paths.dataDir, 'x');
+    const target = join(home.paths.home, 'restored');
+    await mkdir(join(outside, 'payload'), { recursive: true });
+    await writeFile(
+      join(outside, 'manifest.json'),
+      JSON.stringify({
+        id: 'x',
+        originalPath: target,
+        movedAt: '2030-01-01T00:00:00Z',
+        expiresAt: '2030-01-08T00:00:00Z',
+        sizeBytes: 1,
+      }),
+    );
+    for (const bad of ['../x', '..', '.', 'a/b', '']) {
+      const res = await call('restore', bad);
+      expect(res.code).toBe(1);
+      expect(res.err).toContain('invalid id');
+    }
+    const purged = await call('purge', '../x');
+    expect(purged.code).toBe(1);
+    expect(purged.err).toContain('invalid id');
+    expect(await exists(target)).toBe(false);
+    expect(await exists(join(outside, 'payload'))).toBe(true);
+    expect(await readJournal(home.paths)).toEqual([]);
+  });
+
   it('purge without a TTY exits 2 and deletes nothing', async () => {
     const { call, home } = await setup('y\n', false);
     const q = await quarantined(home, 'q3');
@@ -448,6 +477,27 @@ describe('cli', () => {
     expect(res.out).not.toContain('[y/N]');
   });
 
+  it('show fetches the item repo once, and not with --offline', async () => {
+    const { call, home, io } = await setup();
+    const repo = await makeRepo(dirname(home.paths.home));
+    const sessions = join(home.paths.projectsDir, '-main');
+    await mkdir(sessions, { recursive: true });
+    await writeFile(join(sessions, 's.jsonl'), `${JSON.stringify({ cwd: repo.main })}\n`);
+    const wt = await repo.addWorktree('feat');
+    const fetches: string[] = [];
+    io.run = (cmd, args, opts) => {
+      if (cmd === 'git' && args.includes('fetch')) fetches.push(opts?.cwd ?? '');
+      return run(cmd, args, opts);
+    };
+    const items = JSON.parse((await call('scan', '--offline', '--json')).out).items;
+    const id = items.find((i: { path: string }) => i.path === wt).id;
+    expect((await call('show', id, '--offline', '--json')).code).toBe(0);
+    expect(fetches).toEqual([]);
+    const res = await call('show', id, '--json');
+    expect(JSON.parse(res.out).id).toBe(id);
+    expect(fetches).toEqual([repo.main]);
+  });
+
   it('unknown commands and missing ids exit 1', async () => {
     const { call } = await setup();
     expect((await call('show', 'nope', '--offline')).code).toBe(1);
@@ -455,47 +505,56 @@ describe('cli', () => {
     expect((await call('bogus')).code).toBe(1);
   });
 
-  it('Ctrl-C in the terminal during clean finishes the current item, stops before the next, exits 130', async () => {
-    const home = await makeHome();
-    cleanups.push(home.cleanup);
-    const repo = await makeRepo(dirname(home.paths.home));
-    const sessions = join(home.paths.projectsDir, '-main');
-    await mkdir(sessions, { recursive: true });
-    await writeFile(join(sessions, 's.jsonl'), `${JSON.stringify({ cwd: repo.main })}\n`);
-    for (const name of ['a', 'b']) {
-      await git(await repo.addWorktree(name), 'push', '-q', '-u', 'origin', name);
-    }
-    const stdin = new PassThrough();
-    const out: string[] = [];
-    const stdout = Object.assign(new PassThrough(), { isTTY: true });
-    stdout.on('data', (c: Buffer) => out.push(c.toString()));
-    const errs: string[] = [];
-    const exits: number[] = [];
-    const interrupt = createInterrupt({ warn: (t) => errs.push(t), exit: (c) => exits.push(c) });
-    const ctrlC: Runner = (cmd, args, opts) => {
-      if (cmd === 'git' && args.includes('remove')) stdin.write('\x03');
-      return run(cmd, args, opts);
-    };
-    stdin.write('y\r');
-    const code = await main(['clean', '--all-safe', '--offline'], {
-      stdin,
-      stdout,
-      stderr: new PassThrough(),
-      isTTY: true,
-      env: home.env,
-      uid: 1000,
-      now: () => new Date('2030-01-01T00:00:00Z'),
-      run: ctrlC,
-      interrupt,
-    });
-    const journal = await readJournal(home.paths);
-    expect(journal.map((e) => e.action)).toEqual(['remove-worktree']);
-    expect(code).toBe(130);
-    expect(exits).toEqual([]);
-    expect(errs.join('')).toContain('finishing the current item');
-    expect(out.join('')).toMatch(/Done: 1 item\(s\)/);
-    expect(out.join('')).toMatch(/Aborted \S+: interrupted/);
-  });
+  it.each([
+    ['Ctrl-C in the terminal', 130, 'ctrl-c'],
+    ['SIGHUP', 129, 'SIGHUP'],
+  ] as const)(
+    '%s during clean finishes the current item, stops before the next, exits %i',
+    async (_, expected, stop) => {
+      const home = await makeHome();
+      cleanups.push(home.cleanup);
+      const repo = await makeRepo(dirname(home.paths.home));
+      const sessions = join(home.paths.projectsDir, '-main');
+      await mkdir(sessions, { recursive: true });
+      await writeFile(join(sessions, 's.jsonl'), `${JSON.stringify({ cwd: repo.main })}\n`);
+      for (const name of ['a', 'b']) {
+        await git(await repo.addWorktree(name), 'push', '-q', '-u', 'origin', name);
+      }
+      const stdin = new PassThrough();
+      const out: string[] = [];
+      const stdout = Object.assign(new PassThrough(), { isTTY: true });
+      stdout.on('data', (c: Buffer) => out.push(c.toString()));
+      const errs: string[] = [];
+      const exits: number[] = [];
+      const interrupt = createInterrupt({ warn: (t) => errs.push(t), exit: (c) => exits.push(c) });
+      const ctrlC: Runner = (cmd, args, opts) => {
+        if (cmd === 'git' && args.includes('remove')) {
+          if (stop === 'ctrl-c') stdin.write('\x03');
+          else interrupt.onSignal(stop);
+        }
+        return run(cmd, args, opts);
+      };
+      stdin.write('y\r');
+      const code = await main(['clean', '--all-safe', '--offline'], {
+        stdin,
+        stdout,
+        stderr: new PassThrough(),
+        isTTY: true,
+        env: home.env,
+        uid: 1000,
+        now: () => new Date('2030-01-01T00:00:00Z'),
+        run: ctrlC,
+        interrupt,
+      });
+      const journal = await readJournal(home.paths);
+      expect(journal.map((e) => e.action)).toEqual(['remove-worktree']);
+      expect(code).toBe(expected);
+      expect(exits).toEqual([]);
+      expect(errs.join('')).toContain('finishing the current item');
+      expect(out.join('')).toMatch(/Done: 1 item\(s\)/);
+      expect(out.join('')).toMatch(/Aborted \S+: interrupted/);
+    },
+  );
 });
 
 describe('cli launch of the interface', () => {

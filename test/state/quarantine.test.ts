@@ -100,6 +100,26 @@ describe('quarantine', () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  it('ignores a manifest whose id could leave the quarantine, and never purges outside', async () => {
+    const h = await setup();
+    const evil = join(h.paths.dataDir, 'quarantine', 'evil');
+    await mkdir(evil, { recursive: true });
+    await writeFile(
+      join(evil, 'manifest.json'),
+      JSON.stringify({
+        id: '..',
+        originalPath: h.dir,
+        movedAt: t0.toISOString(),
+        expiresAt: t0.toISOString(),
+        sizeBytes: 1,
+      }),
+    );
+    expect(await listQuarantine(h.paths)).toEqual([]);
+    await purgeQuarantine(h.paths, new Date(t0.getTime() + 30 * DAY), { onlyExpired: true });
+    expect(await exists(join(evil, 'manifest.json'))).toBe(true);
+    await expect(restoreQuarantined(h.paths, '../quarantine/evil')).rejects.toThrow('invalid id');
+  });
+
   it('refuses to quarantine an id that is already quarantined', async () => {
     const { paths, dir } = await setup();
     await quarantine(paths, itemAt('id1', dir), t0, 7);

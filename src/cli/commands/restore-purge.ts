@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { journalPurge } from '../../actions/purge.js';
 import { restore } from '../../actions/restore.js';
+import { assertSafeId } from '../../core/ids.js';
 import { formatBytes } from '../../output/text.js';
 import { createPrompter } from '../../prompt.js';
 import { hasArchive, listArchives, purgeArchives } from '../../state/archive.js';
@@ -17,6 +18,7 @@ export function registerRestorePurge(program: Command, cli: Cli): void {
     .description('Restore a cleaned item from quarantine, archive or the journal')
     .option('--dry-run', 'only check that something can be restored')
     .action(async (id: string, o: { dryRun?: boolean }) => {
+      assertSafeId(id);
       // No startup purge: it could delete the very item asked for
       const ctx = await begin(true);
       if (o.dryRun === true) {
@@ -38,6 +40,7 @@ export function registerRestorePurge(program: Command, cli: Cli): void {
     .option('--archives', 'purge session archives instead of the quarantine')
     .option('--dry-run', 'show what would be deleted')
     .action(async (ids: string[], o: { archives?: boolean; dryRun?: boolean }) => {
+      for (const id of ids) assertSafeId(id);
       const dry = o.dryRun === true;
       if (!dry && !io.isTTY) {
         err(NO_TTY);

@@ -7,7 +7,12 @@ import {
   type CleanResult,
   type CleanStep,
 } from '../../actions/clean/index.js';
-import { createInterrupt, processInterrupt, type Interrupt } from '../../core/interrupt.js';
+import {
+  createInterrupt,
+  processInterrupt,
+  signalExitCode,
+  type Interrupt,
+} from '../../core/interrupt.js';
 import type { Ctx, Item } from '../../core/types.js';
 import {
   cleanKey,
@@ -100,7 +105,7 @@ export function useClean(ctx: Ctx, input: CleanInput): CleanView {
         on({ type: 'progress', progress }),
       );
       const signal = processInterrupt.stoppedBy();
-      if (signal !== null) forceExit(signal === 'SIGINT' ? 130 : 143, outcome(signal, result));
+      if (signal !== null) forceExit(signalExitCode(signal), outcome(signal, result));
       else on({ type: 'finished', result, interrupted: stop.requested() });
     } catch (err) {
       on({ type: 'failed', error: message(err) });

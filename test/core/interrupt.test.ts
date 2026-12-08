@@ -1,6 +1,7 @@
+import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import { liveGroups, run } from '../../src/core/exec.js';
-import { createInterrupt } from '../../src/core/interrupt.js';
+import { createInterrupt, listenStopSignals } from '../../src/core/interrupt.js';
 
 function harness(waitFirst?: boolean) {
   const said: string[] = [];
@@ -40,6 +41,34 @@ describe('interrupt', () => {
     expect(h.exits).toEqual([130, 143]);
     expect(h.kills()).toBe(2);
     expect(h.said[0]).toMatch(/^cya: interrupted/);
+  });
+
+  it('SIGHUP is handled like SIGTERM and exits 129', async () => {
+    const h = harness();
+    let release = (): void => undefined;
+    const step = h.interrupt.critical(
+      () =>
+        new Promise<string>((r) => {
+          release = () => r('done');
+        }),
+    );
+    h.interrupt.onSignal('SIGHUP');
+    expect(h.exits).toEqual([]);
+    expect(h.interrupt.stoppedBy()).toBe('SIGHUP');
+    release();
+    expect(await step).toBe('done');
+    h.interrupt.onSignal('SIGHUP');
+    expect(h.exits).toEqual([129]);
+  });
+
+  it('listens to SIGINT, SIGTERM and SIGHUP', () => {
+    const h = harness();
+    const proc = new EventEmitter();
+    listenStopSignals(proc, h.interrupt);
+    proc.emit('SIGHUP');
+    proc.emit('SIGTERM');
+    proc.emit('SIGINT');
+    expect(h.exits).toEqual([129, 143, 130]);
   });
 
   it('inside a critical step: finishes it first, a second signal forces', async () => {
