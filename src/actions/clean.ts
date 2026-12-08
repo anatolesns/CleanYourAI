@@ -64,7 +64,7 @@ const isMerged = (item: Item): boolean =>
 async function mainCloneRisk(ctx: Ctx, path: string): Promise<string | null> {
   try {
     const risks: string[] = [];
-    const unpushed = ['rev-list', '-n1', 'HEAD', '--branches', '--not', '--remotes'];
+    const unpushed = ['rev-list', '-n1', '--all', '--not', '--remotes'];
     if ((await gitOk(ctx.run, path, ...unpushed)).trim())
       risks.push('local commits not on any remote');
     if ((await gitOk(ctx.run, path, 'stash', 'list')).trim()) risks.push('stash entries');

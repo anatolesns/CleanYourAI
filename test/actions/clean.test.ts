@@ -499,4 +499,18 @@ describe('clean', () => {
     ]);
     expect(await exists(wt)).toBe(true);
   });
+
+  it('a main clone with a commit reachable only from a local tag is refused', async () => {
+    const { ctx, root, repo } = await setup();
+    ctx.settings.sources = [root];
+    await git(repo.main, 'commit', '-q', '--allow-empty', '-m', 'tagged only');
+    await git(repo.main, 'tag', 'v-local');
+    await git(repo.main, 'reset', '-q', '--hard', 'origin/main');
+    const id = await idOf(ctx, repo.main);
+    const plan = await planClean(ctx, [id], { offline: true });
+    expect(plan.steps).toEqual([]);
+    expect(plan.refused).toEqual([
+      { id, reason: expect.stringContaining('local commits not on any remote') },
+    ]);
+  });
 });
