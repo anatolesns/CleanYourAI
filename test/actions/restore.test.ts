@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { executeClean, planClean } from '../../src/actions/clean.js';
@@ -132,6 +132,21 @@ describe('restore', () => {
     expect(await restore(ctx, orphanId)).toContain(orphan);
     expect(await exists(join(orphan, 's.jsonl'))).toBe(true);
     expect((await latestFor(ctx.paths, orphanId))?.action).toBe('restore');
+  });
+
+  it('a failed worktree restore still restores its sessions, and can be retried', async () => {
+    const { ctx, repo } = await setup();
+    const { wt, head } = await pushedWorktree(repo, 'pushed');
+    const sess = await session(ctx, '-pushed', wt);
+    const id = await cleanPath(ctx, wt);
+    await mkdir(wt);
+    const msg = await restore(ctx, id);
+    expect(msg).toContain(`Restored ${sess} from archive`);
+    expect(msg).toContain(`not restored: Cannot restore: ${wt} already exists`);
+    expect(await exists(join(sess, 's.jsonl'))).toBe(true);
+    await rm(wt, { recursive: true });
+    expect(await restore(ctx, id)).toContain(`Restored worktree ${wt}`);
+    expect((await git(wt, 'rev-parse', 'HEAD')).trim()).toBe(head);
   });
 
   it('restore of an unknown id fails with a readable message', async () => {

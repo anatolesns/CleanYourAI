@@ -1,5 +1,6 @@
-import { cp, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
+import { exists } from '../core/fs.js';
 import type { Paths } from '../core/types.js';
 import { encodeProjectPath, readSessionDirs, type SessionDir } from '../detect/claude-projects.js';
 
@@ -10,12 +11,6 @@ export interface MergePlan {
 }
 
 const INDEX = 'MEMORY.md';
-
-const exists = (p: string): Promise<boolean> =>
-  stat(p).then(
-    () => true,
-    () => false,
-  );
 
 const readText = (p: string): Promise<string> =>
   readFile(p, 'utf8').catch((err: unknown) => {

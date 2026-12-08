@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { executeClean, planClean } from '../../src/actions/clean.js';
+import { restore } from '../../src/actions/restore.js';
 import { DEFAULT_SETTINGS } from '../../src/core/config.js';
 import { run } from '../../src/core/exec.js';
 import type { Ctx, Runner } from '../../src/core/types.js';
@@ -79,6 +80,22 @@ async function idOf(ctx: Ctx, path: string): Promise<string> {
 
 const yes = () => Promise.resolve(true);
 
+async function commit(dir: string, msg: string) {
+  await writeFile(join(dir, `${msg.replace(/ /g, '-')}.txt`), msg);
+  await git(dir, 'add', '.');
+  await git(dir, 'commit', '-q', '-m', msg);
+}
+
+// A GitHub remote URL mapped onto the local bare repo: the forge stub sees github.com, git
+// never leaves the disk
+async function mergedRepo() {
+  const env = await setup({ feat: 'MERGED' });
+  const url = 'https://github.com/o/r.git';
+  await git(env.repo.main, 'remote', 'set-url', 'origin', url);
+  await git(env.repo.main, 'config', `url.file://${env.repo.bare}.insteadOf`, url);
+  return env;
+}
+
 describe('clean', () => {
   it('removes a safe worktree, deletes its pushed branch, archives its sessions', async () => {
     const { ctx, repo } = await setup();
@@ -120,26 +137,85 @@ describe('clean', () => {
     });
   });
 
-  it('deletes the branch of a squash-merged worktree (MR merged, commit not on remote)', async () => {
-    const { ctx, repo } = await setup({ feat: 'MERGED' });
-    await git(repo.main, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git');
-    await git(
-      repo.main,
-      'config',
-      `url.file://${repo.bare}.insteadOf`,
-      'https://github.com/o/r.git',
-    );
+  it('keeps the branch of a squash-merged worktree (MR merged, commit not on remote)', async () => {
+    const { ctx, repo } = await mergedRepo();
     const wt = await repo.addWorktree('feat');
-    await writeFile(join(wt, 'f.txt'), 'f');
-    await git(wt, 'add', '.');
-    await git(wt, 'commit', '-q', '-m', 'feat');
+    await commit(wt, 'feat');
+    const head = (await git(wt, 'rev-parse', 'HEAD')).trim();
     const plan = await planClean(ctx, 'all-safe', { offline: false });
     const step = plan.steps.find((s) => s.item.path === wt);
-    expect(step).toMatchObject({ deleteBranch: true, needsItemConfirm: false, restorable: true });
+    expect(step).toMatchObject({ deleteBranch: false, needsItemConfirm: false, restorable: true });
     const res = await executeClean(ctx, plan, yes);
     expect(res.aborted).toEqual([]);
     expect(await exists(wt)).toBe(false);
-    expect(await hasRef(repo.main, 'refs/heads/feat')).toBe(false);
+    expect((await git(repo.main, 'rev-parse', 'refs/heads/feat')).trim()).toBe(head);
+    await restore(ctx, step?.item.id ?? '');
+    expect((await git(wt, 'rev-parse', 'HEAD')).trim()).toBe(head);
+    expect((await git(wt, 'symbolic-ref', '--short', 'HEAD')).trim()).toBe('feat');
+  });
+
+  it('a merged PR with a later unpushed commit keeps the branch and the commit', async () => {
+    const { ctx, repo } = await mergedRepo();
+    const wt = await repo.addWorktree('feat');
+    await commit(wt, 'merged part');
+    await git(wt, 'push', '-q', '-u', 'origin', 'feat');
+    await commit(wt, 'later work');
+    const head = (await git(wt, 'rev-parse', 'HEAD')).trim();
+    const plan = await planClean(ctx, 'all-safe', { offline: false });
+    const step = plan.steps.find((s) => s.item.path === wt);
+    expect(step).toMatchObject({ deleteBranch: false, needsItemConfirm: false });
+    const res = await executeClean(ctx, plan, yes);
+    expect(res.done).toEqual([step?.item.id]);
+    expect((await git(repo.main, 'rev-parse', 'refs/heads/feat')).trim()).toBe(head);
+    const entry = (await readJournal(ctx.paths)).find((e) => e.action === 'remove-worktree');
+    expect(entry?.worktree?.branchDeleted).toBe(false);
+  });
+
+  it('hand-made ignored files make a worktree not restorable, and new ones abort it', async () => {
+    const { ctx, repo } = await setup();
+    const wt = await repo.addWorktree('envy');
+    await writeFile(join(wt, '.gitignore'), '.env*\n');
+    await commit(wt, 'ignore env');
+    await git(wt, 'push', '-q', '-u', 'origin', 'envy');
+    await writeFile(join(wt, '.env'), 'SECRET=1');
+    const id = await idOf(ctx, wt);
+    const plan = await planClean(ctx, [id], { offline: true });
+    expect(plan.steps[0]).toMatchObject({ restorable: false, needsItemConfirm: true });
+    await writeFile(join(wt, '.env.local'), 'SECRET=2');
+    const res = await executeClean(ctx, plan, yes);
+    expect(res.aborted).toEqual([
+      { id, reason: 'changed since the preview: ignored files: .env, .env.local' },
+    ]);
+    expect(await exists(join(wt, '.env'))).toBe(true);
+  });
+
+  it('reuses and journals a rescue branch left by an earlier attempt', async () => {
+    const { ctx, repo } = await setup();
+    const wt = await repo.addWorktree('det', { detached: true });
+    await commit(wt, 'detached work');
+    const id = await idOf(ctx, wt);
+    await git(repo.main, 'branch', `cya/rescue/${id}`, (await git(wt, 'rev-parse', 'HEAD')).trim());
+    const plan = await planClean(ctx, [id], { offline: true });
+    expect(plan.steps[0]?.rescueBranch).toBe(`cya/rescue/${id}`);
+    expect((await executeClean(ctx, plan, yes)).done).toEqual([id]);
+    const entry = (await readJournal(ctx.paths)).find((e) => e.action === 'remove-worktree');
+    expect(entry?.worktree?.rescueBranch).toBe(`cya/rescue/${id}`);
+  });
+
+  it('a journal write failure after removal is done with a warning', async () => {
+    const { ctx, repo } = await setup();
+    const wt = await repo.addWorktree('pushed');
+    await git(wt, 'push', '-q', '-u', 'origin', 'pushed');
+    const plan = await planClean(ctx, 'all-safe', { offline: true });
+    await mkdir(join(ctx.paths.dataDir, 'journal.jsonl'), { recursive: true });
+    const res = await executeClean(ctx, plan, yes);
+    const id = plan.steps[0]?.item.id ?? '';
+    expect(res.done).toEqual([id]);
+    expect(res.aborted).toEqual([]);
+    expect(res.warnings).toEqual([
+      { id, reason: expect.stringMatching(/^removed, but the journal could not be written/) },
+    ]);
+    expect(await exists(wt)).toBe(false);
   });
 
   it('keeps the branch of an unpushed, unmerged worktree', async () => {

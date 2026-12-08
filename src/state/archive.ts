@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { exists } from '../core/fs.js';
 import type { Ctx, Paths } from '../core/types.js';
 import type { SessionDir } from '../detect/claude-projects.js';
 import { tarCreate, tarExtract } from '../platform/linux.js';
@@ -19,12 +20,6 @@ const root = (paths: Paths): string => join(paths.dataDir, 'archives');
 const indexFile = (paths: Paths): string => join(root(paths), 'index.json');
 const archiveFile = (paths: Paths, id: string, dir: string): string =>
   join(root(paths), id, `${basename(dir)}.tar.gz`);
-
-const exists = (p: string): Promise<boolean> =>
-  stat(p).then(
-    () => true,
-    () => false,
-  );
 
 function isEntry(v: unknown): v is ArchiveEntry {
   return (

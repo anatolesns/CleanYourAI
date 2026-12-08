@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { GIT_ENV } from '../core/exec.js';
+import { exists } from '../core/fs.js';
 import type { Runner } from '../core/types.js';
 
 export interface GitState {
@@ -17,13 +18,6 @@ export interface GitState {
 }
 
 const lines = (s: string): string[] => s.split('\n').filter((l) => l !== '');
-
-async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
-    () => true,
-    () => false,
-  );
-}
 
 function parseStatus(raw: string): { dirtyCount: number; ignored: string[] } {
   const entries = raw.split('\0').filter((e) => e !== '');
