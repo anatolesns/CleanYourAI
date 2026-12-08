@@ -10,7 +10,7 @@ import { journalPurge, purgeExpired } from './actions/purge.js';
 import { restore } from './actions/restore.js';
 import { loadSettings, saveSettings } from './core/config.js';
 import { run } from './core/exec.js';
-import { processInterrupt } from './core/interrupt.js';
+import { processInterrupt, type Interrupt } from './core/interrupt.js';
 import { resolvePaths } from './core/paths.js';
 import type { Ctx, Runner } from './core/types.js';
 import { isProtected } from './detect/others.js';
@@ -31,6 +31,7 @@ export interface Io {
   uid?: number;
   now?: () => Date;
   run?: Runner;
+  interrupt?: Interrupt;
 }
 
 const NO_TTY = 'cya: this command deletes data and needs an interactive terminal to confirm';
@@ -39,6 +40,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
   const out = (text: string): void => void io.stdout.write(`${text}\n`);
   const err = (text: string): void => void io.stderr.write(`${text}\n`);
   let code = 0;
+  const interrupt = io.interrupt ?? processInterrupt;
 
   async function begin(skipPurge: boolean): Promise<Ctx> {
     const paths = resolvePaths(io.env, io.uid ?? 0);
@@ -127,21 +129,25 @@ export async function main(argv: string[], io: Io): Promise<number> {
           return;
         }
         if (dry) return;
-        const prompter = createPrompter(io.stdin, io.stdout);
+        const prompter = createPrompter(io.stdin, io.stdout, interrupt);
         try {
           if (!(await prompter.confirm('Proceed? [y/N] '))) {
             out('Nothing was changed.');
             return;
           }
-          const res = await executeClean(ctx, plan, (s) =>
-            prompter.confirm(`Delete ${s.item.path} anyway? [y/N] `),
+          const res = await executeClean(
+            ctx,
+            plan,
+            (s) => prompter.confirm(`Delete ${s.item.path} anyway? [y/N] `),
+            interrupt,
           );
           out(
             `Done: ${res.done.length} item(s), freed ${formatBytes(res.freedBytes)}, moved to quarantine ${formatBytes(res.quarantinedBytes)}`,
           );
           for (const a of res.aborted) out(`Aborted ${a.id}: ${a.reason}`);
           for (const w of res.warnings) out(`Warning ${w.id}: ${w.reason}`);
-          if (res.aborted.length > 0) code = 1;
+          if (interrupt.requested()) code = 130;
+          else if (res.aborted.length > 0) code = 1;
         } finally {
           prompter.close();
         }
@@ -213,7 +219,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
       out(`${deletable} ${store} entr${deletable === 1 ? 'y' : 'ies'} to delete`);
       if (deletable === 0) return;
       if (dry) return;
-      const prompter = createPrompter(io.stdin, io.stdout);
+      const prompter = createPrompter(io.stdin, io.stdout, interrupt);
       try {
         if (!(await prompter.confirm(`Delete these ${store} permanently? [y/N] `))) {
           out('Nothing was changed.');

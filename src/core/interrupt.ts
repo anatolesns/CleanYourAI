@@ -2,7 +2,7 @@ import { liveGroups } from './exec.js';
 
 export interface Interrupt {
   requested(): boolean;
-  critical<T>(fn: () => Promise<T>): Promise<T>;
+  critical<T>(fn: () => Promise<T>, label?: string): Promise<T>;
   onSignal(signal: NodeJS.Signals): void;
 }
 
@@ -15,14 +15,18 @@ export function createInterrupt(io: {
 }): Interrupt {
   let depth = 0;
   let requested = false;
+  let current: string | undefined;
   return {
     requested: () => requested,
-    async critical(fn) {
+    async critical(fn, label) {
+      const outer = current;
       depth++;
+      current = label ?? current;
       try {
         return await fn();
       } finally {
         depth--;
+        current = outer;
       }
     },
     onSignal(signal) {
@@ -36,7 +40,7 @@ export function createInterrupt(io: {
       requested = true;
       const killed = (io.kill ?? (() => liveGroups.killAll()))();
       io.warn(
-        `cya: interrupted${killed > 0 ? `, stopped ${killed} running command(s)` : ''}; the journal lists what was done`,
+        `cya: interrupted${killed > 0 ? `, stopped ${killed} running command(s)` : ''}${current === undefined ? '' : ` while cleaning ${current}, which may be incomplete`}; the journal lists what was done`,
       );
       io.exit(signal === 'SIGINT' ? 130 : 143);
     },

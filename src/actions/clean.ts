@@ -355,7 +355,10 @@ export async function executeClean(
         aborted.push({ id, reason: reason ?? 'no longer exists' });
         continue;
       }
-      const warning = await interrupt.critical(() => execute(ctx, step, fresh));
+      const warning = await interrupt.critical(
+        () => execute(ctx, step, fresh),
+        `${id} (${fresh.path})`,
+      );
       if (warning !== null) warnings.push({ id, reason: warning });
       done.push(id);
       if (step.action === 'quarantine') quarantinedBytes += fresh.sizeBytes;

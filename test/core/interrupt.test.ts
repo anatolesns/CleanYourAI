@@ -65,4 +65,14 @@ describe('interrupt', () => {
     expect(forced.kills()).toBe(1);
     void hang;
   });
+
+  it('a forced interrupt names the step in progress', () => {
+    const h = harness();
+    const hang = h.interrupt.critical(() => new Promise(() => undefined), 'w1 (/tmp/wt)');
+    h.interrupt.onSignal('SIGINT');
+    h.interrupt.onSignal('SIGINT');
+    expect(h.said[1]).toContain('w1 (/tmp/wt)');
+    expect(h.exits).toEqual([130]);
+    void hang;
+  });
 });

@@ -4,9 +4,12 @@ import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { main, type Io } from '../src/cli.js';
+import { run } from '../src/core/exec.js';
+import { createInterrupt } from '../src/core/interrupt.js';
+import type { Runner } from '../src/core/types.js';
 import { readJournal } from '../src/state/journal.js';
 import { quarantine } from '../src/state/quarantine.js';
-import { makeHome } from './helpers/fixtures.js';
+import { git, makeHome, makeRepo } from './helpers/fixtures.js';
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -366,5 +369,47 @@ describe('cli', () => {
     expect((await call('show', 'nope', '--offline')).code).toBe(1);
     expect((await call('clean')).code).toBe(1);
     expect((await call('bogus')).code).toBe(1);
+  });
+
+  it('Ctrl-C in the terminal during clean finishes the current item, stops before the next, exits 130', async () => {
+    const home = await makeHome();
+    cleanups.push(home.cleanup);
+    const repo = await makeRepo(dirname(home.paths.home));
+    const sessions = join(home.paths.projectsDir, '-main');
+    await mkdir(sessions, { recursive: true });
+    await writeFile(join(sessions, 's.jsonl'), `${JSON.stringify({ cwd: repo.main })}\n`);
+    for (const name of ['a', 'b']) {
+      await git(await repo.addWorktree(name), 'push', '-q', '-u', 'origin', name);
+    }
+    const stdin = new PassThrough();
+    const out: string[] = [];
+    const stdout = Object.assign(new PassThrough(), { isTTY: true });
+    stdout.on('data', (c: Buffer) => out.push(c.toString()));
+    const errs: string[] = [];
+    const exits: number[] = [];
+    const interrupt = createInterrupt({ warn: (t) => errs.push(t), exit: (c) => exits.push(c) });
+    const ctrlC: Runner = (cmd, args, opts) => {
+      if (cmd === 'git' && args.includes('remove')) stdin.write('\x03');
+      return run(cmd, args, opts);
+    };
+    stdin.write('y\r');
+    const code = await main(['clean', '--all-safe', '--offline'], {
+      stdin,
+      stdout,
+      stderr: new PassThrough(),
+      isTTY: true,
+      env: home.env,
+      uid: 1000,
+      now: () => new Date('2030-01-01T00:00:00Z'),
+      run: ctrlC,
+      interrupt,
+    });
+    const journal = await readJournal(home.paths);
+    expect(journal.map((e) => e.action)).toEqual(['remove-worktree']);
+    expect(code).toBe(130);
+    expect(exits).toEqual([]);
+    expect(errs.join('')).toContain('finishing the current item');
+    expect(out.join('')).toMatch(/Done: 1 item\(s\)/);
+    expect(out.join('')).toMatch(/Aborted \S+: interrupted/);
   });
 });
