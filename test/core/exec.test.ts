@@ -14,6 +14,13 @@ describe('run', () => {
     expect(r.missing).toBe(false);
   });
 
+  it('kills the whole process group on timeout', async () => {
+    const t0 = Date.now();
+    const r = await run('sh', ['-c', 'sleep 30 & wait'], { timeoutMs: 200 });
+    expect(r.timedOut).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+
   it('passes args verbatim, without a shell', async () => {
     const r = await run('printf', ['%s', '-home-a b;echo pwned']);
     expect(r.stdout).toBe('-home-a b;echo pwned');
