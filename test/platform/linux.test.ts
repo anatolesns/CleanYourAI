@@ -1,5 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -52,12 +62,10 @@ describe('pathsInUse', () => {
   it('does not match a sibling sharing a name prefix', async () => {
     const sibling = `${dir}-2`;
     await mkdir(sibling);
-    const handle = await open(join(sibling, 'f'), 'w');
-    try {
-      expect(await pathsInUse([dir])).toEqual(new Set());
-    } finally {
-      await handle.close();
-    }
+    const child = spawn('sleep', ['30'], { cwd: sibling });
+    children.push(child);
+    await waitSpawn(child);
+    expect(await pathsInUse([dir, sibling])).toEqual(new Set([sibling]));
   });
 
   it('resolves symlinked candidates', async () => {
@@ -86,8 +94,18 @@ describe('tar', () => {
     expect(await readFile(join(parent, '-home-x y', 'a.jsonl'), 'utf8')).toBe('x');
   });
 
+  it('leaves no partial archive when tarCreate fails', async () => {
+    const arc = join(dir, 'a.tgz');
+    await expect(tarCreate(run, arc, dir, 'missing')).rejects.toThrow();
+    await expect(access(arc)).rejects.toThrow();
+  });
+
   it('throws with the tar stderr on failure', async () => {
-    await expect(tarCreate(run, join(dir, 'a.tgz'), dir, 'missing')).rejects.toThrow(/missing/);
-    await expect(tarExtract(run, join(dir, 'nope.tgz'), dir)).rejects.toThrow(/nope\.tgz/);
+    await expect(tarCreate(run, join(dir, 'a.tgz'), dir, 'missing')).rejects.toThrow(
+      /failed: tar: \.\/missing/,
+    );
+    await expect(tarExtract(run, join(dir, 'nope.tgz'), dir)).rejects.toThrow(
+      /failed: tar \(child\): .*nope\.tgz/,
+    );
   });
 });

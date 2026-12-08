@@ -1,4 +1,4 @@
-import { readdir, readlink, realpath } from 'node:fs/promises';
+import { readdir, readlink, realpath, rm } from 'node:fs/promises';
 import type { Runner } from '../core/types.js';
 
 const CONCURRENCY = 64;
@@ -39,20 +39,26 @@ export async function pathsInUse(candidates: string[]): Promise<Set<string>> {
 }
 
 async function tar(run: Runner, args: string[], what: string): Promise<void> {
-  const r = await run('tar', args);
+  const r = await run('tar', args, { timeoutMs: 600_000 });
   if (r.code !== 0) {
     const reason = r.missing ? 'tar not found' : r.timedOut ? 'timed out' : r.stderr.trim();
     throw new Error(`${what} failed: ${reason}`);
   }
 }
 
-export const tarCreate = (
+export async function tarCreate(
   run: Runner,
   archive: string,
   parent: string,
   name: string,
-): Promise<void> =>
-  tar(run, ['-czf', archive, '-C', parent, '--', `./${name}`], `tar create ${archive}`);
+): Promise<void> {
+  try {
+    await tar(run, ['-czf', archive, '-C', parent, '--', `./${name}`], `tar create ${archive}`);
+  } catch (e) {
+    await rm(archive, { force: true });
+    throw e;
+  }
+}
 
 export const tarExtract = (run: Runner, archive: string, destParent: string): Promise<void> =>
   tar(run, ['-xzf', archive, '-C', destParent], `tar extract ${archive}`);
