@@ -97,9 +97,11 @@ async function selfIgnoring(path: string, ignored: string[]): Promise<Set<string
 }
 
 const failure = (r: RunResult): string =>
-  r.timedOut
-    ? 'timed out'
-    : (r.stderr.split('\n').find((l) => l.trim() !== '') ?? `exit ${String(r.code)}`).trim();
+  r.missing
+    ? 'git not found'
+    : r.timedOut
+      ? 'timed out'
+      : (r.stderr.split('\n').find((l) => l.trim() !== '') ?? `exit ${String(r.code)}`).trim();
 
 export async function inspectWorktree(
   run: Runner,
