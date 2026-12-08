@@ -54,7 +54,7 @@ describe('inUseEvidence', () => {
 
 describe('formatUsers', () => {
   it('sorts by pid, dedupes and caps at 3', () => {
-    const p = (pid: number, name = 'n') => ({ pid, name });
+    const p = (pid: number, name = 'n'): { pid: number; name: string } => ({ pid, name });
     expect(formatUsers([p(9, 'b'), p(2, 'a'), p(9, 'b')])).toBe('a (pid 2), b (pid 9)');
     expect(formatUsers([p(5), p(1), p(4), p(3), p(2)])).toBe(
       'n (pid 1), n (pid 2), n (pid 3), +2 more',

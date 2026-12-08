@@ -159,7 +159,9 @@ describe('renderItem push command', () => {
       }),
       NOW,
     );
-    expect(out).toContain("  push:      git -C '/home/u/work/feat' push -u origin b");
+    expect(out).toContain(
+      "  push:      git -C '/home/u/work/feat' push -u origin 'HEAD:refs/heads/b'",
+    );
   });
 
   it('prints nothing when the commit is pushed', () => {

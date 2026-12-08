@@ -1,6 +1,8 @@
 import type { Item } from '../core/types.js';
 
-const quote = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
+const quote = (s: string): string =>
+  // eslint-disable-next-line no-control-regex
+  `'${s.replace(/[\x00-\x1f\x7f]/g, '?').replaceAll("'", "'\\''")}'`;
 
 export function pushCommand(item: Item): string | null {
   if (item.worktree === undefined) return null;
@@ -8,7 +10,7 @@ export function pushCommand(item: Item): string | null {
   const { branch } = item.worktree;
   const target =
     branch === null
-      ? `origin HEAD:refs/heads/cya/rescue/${item.id}`
-      : `-u origin ${/^[\w./@+-]+$/.test(branch) ? branch : quote(branch)}`;
+      ? `origin ${quote(`HEAD:refs/heads/cya/rescue/${item.id}`)}`
+      : `-u origin ${quote(`HEAD:refs/heads/${branch}`)}`;
   return `git -C ${quote(item.path)} push ${target}`;
 }

@@ -15,20 +15,43 @@ const item = (over: Partial<Item> = {}): Item => ({
   ...over,
 });
 
-describe('pushCommand', () => {
-  it('pushes the branch', () => {
-    expect(pushCommand(item())).toBe("git -C '/home/u/work/feat' push -u origin b");
-  });
+const withBranch = (branch: string | null, path = '/home/u/work/feat'): Item =>
+  item({ path, worktree: { repoPath: '/r', remoteUrl: null, branch, head: 'abc' } });
 
-  it('pushes a rescue ref for a detached HEAD', () => {
-    const i = item({ worktree: { repoPath: '/r', remoteUrl: null, branch: null, head: 'abc' } });
-    expect(pushCommand(i)).toBe(
-      "git -C '/home/u/work/feat' push origin HEAD:refs/heads/cya/rescue/feat-1-abc",
+describe('pushCommand', () => {
+  it('pushes HEAD to the branch with a quoted refspec', () => {
+    expect(pushCommand(item())).toBe(
+      "git -C '/home/u/work/feat' push -u origin 'HEAD:refs/heads/b'",
     );
   });
 
-  it('escapes single quotes in the path', () => {
-    expect(pushCommand(item({ path: "/h/it's" }))).toBe("git -C '/h/it'\\''s' push -u origin b");
+  it('pushes a rescue ref for a detached HEAD', () => {
+    expect(pushCommand(withBranch(null))).toBe(
+      "git -C '/home/u/work/feat' push origin 'HEAD:refs/heads/cya/rescue/feat-1-abc'",
+    );
+  });
+
+  it('escapes single quotes in the path and branch', () => {
+    expect(pushCommand(withBranch("it's", "/h/it's"))).toBe(
+      "git -C '/h/it'\\''s' push -u origin 'HEAD:refs/heads/it'\\''s'",
+    );
+  });
+
+  it.each([
+    ['a space', 'a b', "'HEAD:refs/heads/a b'"],
+    ['a substitution', '$(rm -rf x)', "'HEAD:refs/heads/$(rm -rf x)'"],
+    ['a leading dash', '-f', "'HEAD:refs/heads/-f'"],
+    ['a leading plus', '+foo', "'HEAD:refs/heads/+foo'"],
+  ])('keeps a branch with %s inside one quoted refspec', (_n, branch, refspec) => {
+    expect(pushCommand(withBranch(branch))).toBe(
+      `git -C '/home/u/work/feat' push -u origin ${refspec}`,
+    );
+  });
+
+  it('replaces control characters with ?', () => {
+    expect(pushCommand(withBranch('a\nb', '/h/\u001b[31m'))).toBe(
+      "git -C '/h/?[31m' push -u origin 'HEAD:refs/heads/a?b'",
+    );
   });
 
   it('is null when pushed, without evidence or without worktree', () => {
