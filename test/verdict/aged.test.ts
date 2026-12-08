@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { agedVerdict, formatElapsed, formatUsers, inUseEvidence } from '../../src/verdict/aged.js';
+import {
+  agedVerdict,
+  formatElapsed,
+  formatUsers,
+  idleEvidence,
+  inUseEvidence,
+} from '../../src/verdict/aged.js';
 
 const now = new Date('2026-12-08T12:00:00Z');
 const ago = (ms: number): Date => new Date(now.getTime() - ms);
@@ -69,5 +75,12 @@ describe('formatElapsed', () => {
     expect(formatElapsed(5 * DAY + 3 * HOUR)).toBe('5 d');
     expect(formatElapsed(2 * DAY, 'h')).toBe('48h');
     expect(formatElapsed(-HOUR)).toBe('0h');
+  });
+});
+
+describe('idleEvidence', () => {
+  it('uses the shared age style for the age and the threshold', () => {
+    expect(idleEvidence(ago(9 * DAY), 7 * 24, now).detail).toBe('idle 9 d (threshold 7 d)');
+    expect(idleEvidence(ago(3 * HOUR), 1, now).detail).toBe('idle 3h (threshold 1h)');
   });
 });

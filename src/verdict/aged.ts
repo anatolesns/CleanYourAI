@@ -11,16 +11,15 @@ export function formatElapsed(ms: number, unit: 'h' | 'd' = ms < 24 * HOUR_MS ? 
 }
 
 export function idleEvidence(lastUsed: Date | null, thresholdHours: number, now: Date): Evidence {
-  const label = thresholdHours % 24 === 0 ? `${thresholdHours / 24}d` : `${thresholdHours}h`;
+  const label = formatElapsed(thresholdHours * HOUR_MS, thresholdHours % 24 === 0 ? 'd' : 'h');
   if (lastUsed === null) {
     return { check: 'idle', status: 'unknown', detail: 'last use unknown' };
   }
-  const ageHours = (now.getTime() - lastUsed.getTime()) / HOUR_MS;
-  const age = ageHours >= 24 ? `${Math.floor(ageHours / 24)}d` : `${Math.floor(ageHours)}h`;
+  const ageMs = now.getTime() - lastUsed.getTime();
   return {
     check: 'idle',
-    status: ageHours >= thresholdHours ? 'ok' : 'fail',
-    detail: `idle ${age} (threshold ${label})`,
+    status: ageMs >= thresholdHours * HOUR_MS ? 'ok' : 'fail',
+    detail: `idle ${formatElapsed(ageMs)} (threshold ${label})`,
   };
 }
 

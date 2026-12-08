@@ -4,9 +4,9 @@ import { itemId } from '../core/ids.js';
 import type { Ctx, ItemKind } from '../core/types.js';
 import { hasArchive, restoreArchive } from '../state/archive.js';
 import { appendJournal, readJournal, type JournalEntry } from '../state/journal.js';
-import { listQuarantine, restoreQuarantined } from '../state/quarantine.js';
+import { listQuarantine, readManifest, restoreQuarantined } from '../state/quarantine.js';
 import { git, gitOk } from '../git/cmd.js';
-import { restoreKeptFiles } from './keep-files.js';
+import { describeKeptRestore, keptHint, restoreKeptFiles } from './keep-files.js';
 
 type WorktreeRestore = NonNullable<JournalEntry['worktree']>;
 
@@ -55,7 +55,30 @@ async function addWorktree(ctx: Ctx, path: string, info: WorktreeRestore): Promi
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
+const sentence = (parts: string[]): string => {
+  const text = parts.join('; ');
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+};
+
+// `cya restore <id>-files`: kept files go back into their worktree folder, never overwriting
+async function restoreKept(ctx: Ctx, id: string, worktreePath: string): Promise<string> {
+  const parts = describeKeptRestore(ctx, id, await restoreKeptFiles(ctx, id, worktreePath));
+  await appendJournal(ctx.paths, {
+    at: ctx.now().toISOString(),
+    action: 'restore',
+    id,
+    kind: 'worktree',
+    path: worktreePath,
+    sizeBytes: 0,
+    verdict: null,
+    evidence: [],
+  });
+  return sentence(parts.length > 0 ? parts : [`nothing left to restore for ${id}`]);
+}
+
 export async function restore(ctx: Ctx, id: string): Promise<string> {
+  const manifest = await readManifest(ctx.paths, id);
+  if (manifest?.entries !== undefined) return restoreKept(ctx, id, manifest.originalPath);
   const mine = (await readJournal(ctx.paths)).filter((e) => e.id === id);
   // A partial restore leaves the rest to retry: look past it
   while (mine.at(-1)?.details?.notRestored !== undefined) mine.pop();
@@ -87,12 +110,9 @@ export async function restore(ctx: Ctx, id: string): Promise<string> {
     if (last === null || kept === null) return null;
     if (!(await listQuarantine(ctx.paths)).some((q) => q.id === kept)) return null;
     if (!(await exists(last.path))) {
-      throw new Error(`kept files stay in quarantine as ${kept}: ${last.path} is missing`);
+      throw new Error(`kept files: ${last.path} is missing; ${keptHint(ctx, kept)}`);
     }
-    const { restored: back, skipped } = await restoreKeptFiles(ctx, kept, last.path);
-    const parts = [];
-    if (back.length > 0) parts.push(`restored kept files ${back.join(', ')}`);
-    if (skipped.length > 0) parts.push(`not overwritten: ${skipped.join(', ')}`);
+    const parts = describeKeptRestore(ctx, kept, await restoreKeptFiles(ctx, kept, last.path));
     return parts.length > 0 ? parts.join('; ') : null;
   });
   await attempt(async () => {
@@ -116,6 +136,5 @@ export async function restore(ctx: Ctx, id: string): Promise<string> {
     evidence: [],
     ...(failed.length > 0 && { details: { notRestored: failed } }),
   });
-  const text = [...restored, ...failed.map((f) => `not restored: ${f}`)].join('; ');
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  return sentence([...restored, ...failed.map((f) => `not restored: ${f}`)]);
 }

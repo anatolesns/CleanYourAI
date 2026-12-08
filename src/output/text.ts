@@ -1,6 +1,5 @@
 import type { CleanPlan, CleanStep } from '../actions/clean/index.js';
 import { keptEntries } from '../actions/keep-files.js';
-import { DEFAULT_SETTINGS } from '../core/config.js';
 import type { Item } from '../core/types.js';
 import type { ScanResult } from '../scan/index.js';
 import { formatElapsed } from '../verdict/aged.js';
@@ -116,11 +115,7 @@ function renderStep(s: CleanStep, now: Date, quarantineDays: number): string[] {
   return lines;
 }
 
-export function renderPlan(
-  p: CleanPlan,
-  now: Date = new Date(),
-  quarantineDays: number = DEFAULT_SETTINGS.quarantineDays,
-): string {
+export function renderPlan(p: CleanPlan, now: Date, quarantineDays: number): string {
   const lines: string[] = [];
   for (const s of p.steps) lines.push(...renderStep(s, now, quarantineDays), '');
   if (p.refused.length > 0) {

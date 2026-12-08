@@ -1,4 +1,14 @@
-import { chmod, mkdir, readFile, readlink, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  readFile,
+  readdir,
+  readlink,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { executeClean, planClean } from '../../src/actions/clean/index.js';
@@ -8,7 +18,7 @@ import { DEFAULT_SETTINGS } from '../../src/core/config.js';
 import { run } from '../../src/core/exec.js';
 import type { Ctx, Runner } from '../../src/core/types.js';
 import { readJournal } from '../../src/state/journal.js';
-import { listQuarantine, restoreQuarantined } from '../../src/state/quarantine.js';
+import { listQuarantine, restoreQuarantined, writeManifest } from '../../src/state/quarantine.js';
 import { scan } from '../../src/scan/index.js';
 import { git, makeHome, makeRepo } from '../helpers/fixtures.js';
 
@@ -115,17 +125,66 @@ describe('keepFiles', () => {
     expect(await git(repo.main, 'worktree', 'list')).toContain(wt);
   });
 
-  it('restore never overwrites a file present again, and says so', async () => {
+  it('restore never overwrites a file present again, keeps its copy, and can be retried', async () => {
     const { ctx, wt, id, plan } = await setup();
     await executeClean(ctx, await plan(), yes);
     await mkdir(wt);
     await writeFile(join(wt, '.env'), 'NEW');
+    const kept = keptFilesId(id);
+    const payload = join(filesDir(ctx, id), 'payload');
     const msg = await restore(ctx, id);
-    expect(msg).toContain('not overwritten: .env');
+    expect(msg).toContain(`not overwritten: .env (kept in quarantine as ${kept}`);
+    expect(msg).toContain(`cya restore ${kept}`);
+    expect(msg).toContain(payload);
     expect(msg).toContain(`not restored: Cannot restore: ${wt} already exists`);
     expect(await readFile(join(wt, '.env'), 'utf8')).toBe('NEW');
     expect(await readFile(join(wt, 'uploads', 'a.png'), 'utf8')).toBe('png');
+    expect(await readFile(join(payload, '.env'), 'utf8')).toBe('SECRET=1');
+    expect(await readdir(wt)).toEqual(
+      expect.not.arrayContaining([expect.stringContaining('cya-tmp')]),
+    );
+
+    // The retry path: once the newer file is moved away, the kept one comes back
+    await rm(join(wt, '.env'));
+    expect(await restore(ctx, kept)).toBe('Restored kept files .env');
+    expect(await readFile(join(wt, '.env'), 'utf8')).toBe('SECRET=1');
     expect(await exists(filesDir(ctx, id))).toBe(false);
+  });
+
+  it('cya restore <id>-files needs the worktree folder and names the payload', async () => {
+    const { ctx, wt, id, plan } = await setup();
+    await executeClean(ctx, await plan(), yes);
+    const kept = keptFilesId(id);
+    await expect(restore(ctx, kept)).rejects.toThrow(join(filesDir(ctx, id), 'payload'));
+    await mkdir(wt);
+    expect(await restore(ctx, kept)).toBe('Restored kept files .env, uploads/');
+    expect(await readFile(join(wt, 'uploads', 'deep', 'b.txt'), 'utf8')).toBe('b');
+    expect(await exists(filesDir(ctx, id))).toBe(false);
+    expect((await readJournal(ctx.paths)).at(-1)).toMatchObject({ action: 'restore', id: kept });
+  });
+
+  it('never restores through a parent that leads outside the worktree', async () => {
+    const { ctx, wt } = await setup();
+    const outside = join(dirname(wt), 'outside');
+    await mkdir(outside);
+    const dir = join(ctx.paths.dataDir, 'quarantine', 'x-files');
+    await mkdir(join(dir, 'payload', 'sub'), { recursive: true });
+    await writeFile(join(dir, 'payload', 'sub', '.env'), 'S');
+    await writeManifest(dir, {
+      id: 'x-files',
+      originalPath: wt,
+      movedAt: NOW.toISOString(),
+      expiresAt: NOW.toISOString(),
+      sizeBytes: 1,
+      entries: ['sub/.env'],
+    });
+    await symlink(outside, join(wt, 'sub'));
+    expect(await restoreKeptFiles(ctx, 'x-files', wt)).toEqual({
+      restored: [],
+      skipped: [{ entry: 'sub/.env', reason: 'parent is outside the worktree' }],
+    });
+    expect(await readdir(outside)).toEqual([]);
+    expect(await exists(join(dir, 'payload', 'sub', '.env'))).toBe(true);
   });
 
   it.skipIf(isRoot)(
@@ -138,7 +197,7 @@ describe('keepFiles', () => {
       await chmod(join(filesDir(ctx, id), 'payload', '.env'), 0o000);
       try {
         await expect(restoreKeptFiles(ctx, keptFilesId(id), wt)).rejects.toThrow(
-          /kept files not restored: \.env/,
+          new RegExp(`kept files not restored: \\.env .*cya restore ${keptFilesId(id)}`),
         );
         expect(await exists(join(wt, '.env'))).toBe(false);
         expect(await exists(filesDir(ctx, id))).toBe(true);
@@ -193,7 +252,10 @@ describe('keepFiles', () => {
     const p = await plan();
     expect(p.steps).toEqual([]);
     expect(p.refused).toEqual([
-      { id, reason: `kept files already in quarantine as ${keptFilesId(id)}` },
+      {
+        id,
+        reason: `kept files already in quarantine as ${keptFilesId(id)}: run cya restore ${keptFilesId(id)} or cya purge ${keptFilesId(id)} first`,
+      },
     ]);
   });
 
@@ -212,7 +274,7 @@ describe('keepFiles', () => {
       {
         id: remove.id,
         reason: expect.stringContaining(
-          `the hand-made files stay in quarantine as ${keptFilesId(remove.id)}`,
+          `the hand-made files stay in quarantine: restore them with cya restore ${keptFilesId(remove.id)} (files in ${join(filesDir(remove.ctx, remove.id), 'payload')})`,
         ),
       },
     ]);

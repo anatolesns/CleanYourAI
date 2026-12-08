@@ -2,7 +2,13 @@ import { basename } from 'node:path';
 import type { Ctx, Item } from '../../core/types.js';
 import { readSessionDirs, type SessionDir } from '../../detect/claude-projects.js';
 import { scan } from '../../scan/index.js';
-import { keptBytes, keptEntries, keptFilesId, keptInQuarantine } from '../keep-files.js';
+import {
+  alreadyKept,
+  keptBytes,
+  keptEntries,
+  keptFilesId,
+  keptInQuarantine,
+} from '../keep-files.js';
 import { planMemoryMerge, type MergePlan } from '../memory-merge.js';
 import {
   RESCUE_PREFIX,
@@ -91,7 +97,7 @@ async function planStep(
     : item.evidence.find((e) => e.check === 'handmade-ignored' && e.status !== 'ok');
   const kept = option.keepFiles === true && handmade !== undefined ? keptEntries(item) : [];
   if (kept.length > 0 && (await keptInQuarantine(ctx, item.id)))
-    return `kept files already in quarantine as ${keptFilesId(item.id)}`;
+    return alreadyKept(keptFilesId(item.id));
   const restorable = handmade === undefined || kept.length > 0;
   return {
     ...base,

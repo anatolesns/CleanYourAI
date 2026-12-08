@@ -8,7 +8,7 @@ import { scanOne } from '../../scan/index.js';
 import { archiveSessions } from '../../state/archive.js';
 import { appendJournal, type JournalEntry } from '../../state/journal.js';
 import { quarantine, quarantineDir } from '../../state/quarantine.js';
-import { keepFiles, keptEntries } from '../keep-files.js';
+import { keepFiles, keptEntries, keptHint } from '../keep-files.js';
 import { applyMemoryMerge, planMemoryMerge } from '../memory-merge.js';
 import type { CleanPlan, CleanStep } from './plan.js';
 import {
@@ -129,9 +129,12 @@ async function removeWorktree(ctx: Ctx, step: CleanStep, item: Item): Promise<st
     } catch (err) {
       // A failed removal may have deleted part of the worktree: the copy stays
       if (kept === null) throw err;
-      throw new Error(`${message(err)}; the hand-made files stay in quarantine as ${kept}`, {
-        cause: err,
-      });
+      throw new Error(
+        `${message(err)}; the hand-made files stay in quarantine: ${keptHint(ctx, kept)}`,
+        {
+          cause: err,
+        },
+      );
     }
   }
   let branchDeleted = false;

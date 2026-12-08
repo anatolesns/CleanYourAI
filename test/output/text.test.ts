@@ -130,6 +130,8 @@ describe('renderPlan', () => {
         ],
         [{ id: 'zzz', reason: 'keep: in use' }],
       ),
+      NOW,
+      7,
     );
     expect(text).toContain('WARNING: restore will not bring back: notes.txt');
     expect(text).not.toContain('cannot be restored');
@@ -143,17 +145,17 @@ describe('renderPlan', () => {
   });
 
   it('says "cannot be restored" only when nothing can come back', () => {
-    expect(renderPlan(plan([step({ restorable: false })]))).toContain('cannot be restored');
-    expect(renderPlan(plan([step({ action: 'quarantine' })]))).not.toMatch(/restore/);
+    expect(renderPlan(plan([step({ restorable: false })]), NOW, 7)).toContain('cannot be restored');
+    expect(renderPlan(plan([step({ action: 'quarantine' })]), NOW, 7)).not.toMatch(/restore/);
   });
 
   it('shows an ignored age in days, or hours under a day', () => {
     const now = new Date('2030-01-06T00:00:00Z');
     const used = (lastUsed: string) =>
-      renderPlan(plan([step({ ignoreAge: true, item: item({ lastUsed }) })]), now);
+      renderPlan(plan([step({ ignoreAge: true, item: item({ lastUsed }) })]), now, 7);
     expect(used('2030-01-01T00:00:00Z')).toContain('age ignored (used 5 d ago)');
     expect(used('2030-01-05T21:00:00Z')).toContain('age ignored (used 3h ago)');
-    expect(renderPlan(plan([step()]), now)).not.toContain('age ignored');
+    expect(renderPlan(plan([step()]), now, 7)).not.toContain('age ignored');
   });
 
   it('shows the kept files with their size and how long they stay', () => {
@@ -168,7 +170,11 @@ describe('renderPlan', () => {
         },
       ],
     });
-    const text = renderPlan(plan([step({ item: kept, keepFiles: true, keptBytes: 12_000 })]));
+    const text = renderPlan(
+      plan([step({ item: kept, keepFiles: true, keptBytes: 12_000 })]),
+      NOW,
+      7,
+    );
     expect(text).toContain('  keeps .env, uploads/ (12 kB, 7 d)');
     expect(renderPlan(plan([step({ item: kept })]), NOW, 3)).not.toContain('keeps');
     expect(
@@ -177,7 +183,11 @@ describe('renderPlan', () => {
   });
 
   it('says when a memory has nowhere to merge', () => {
-    const text = renderPlan(plan([step({ memory: { target: null, copies: [], indexLines: [] } })]));
+    const text = renderPlan(
+      plan([step({ memory: { target: null, copies: [], indexLines: [] } })]),
+      NOW,
+      7,
+    );
     expect(text).toContain('nowhere to merge');
   });
 });
