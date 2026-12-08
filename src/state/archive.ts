@@ -189,3 +189,7 @@ export async function archiveStats(paths: Paths): Promise<{ count: number; bytes
 export async function hasArchive(paths: Paths, id: string): Promise<boolean> {
   return (await readIndex(paths)).some((e) => e.id === id);
 }
+
+export async function listArchives(paths: Paths): Promise<ArchiveEntry[]> {
+  return readIndex(paths);
+}

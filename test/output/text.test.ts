@@ -57,6 +57,8 @@ describe('formatBytes', () => {
     expect(formatBytes(646_000_000)).toBe('646 MB');
     expect(formatBytes(999)).toBe('999 B');
     expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes(999_999)).toBe('1.0 MB');
+    expect(formatBytes(1000)).toBe('1.0 kB');
   });
 });
 

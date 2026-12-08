@@ -1,4 +1,5 @@
 import { mkdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -49,13 +50,16 @@ const exists = (p: string): Promise<boolean> =>
     () => false,
   );
 
-async function agedFolder(claudeDir: string): Promise<string> {
-  const aged = join(claudeDir, 'debug', 'old');
+async function agedFolder(
+  claudeDir: string,
+  name = 'old',
+  when = new Date('2020-01-01T00:00:00Z'),
+): Promise<string> {
+  const aged = join(claudeDir, 'debug', name);
   await mkdir(aged, { recursive: true });
   await writeFile(join(aged, 'f'), 'x');
-  const old = new Date('2020-01-01T00:00:00Z');
-  await utimes(aged, old, old);
-  await utimes(join(aged, 'f'), old, old);
+  await utimes(aged, when, when);
+  await utimes(join(aged, 'f'), when, when);
   return aged;
 }
 
@@ -107,6 +111,73 @@ describe('cli', () => {
     const aged = await agedFolder(home.paths.claudeDir);
     const res = await call('clean', '--all-safe', '--offline');
     expect(res.code).toBe(0);
+    expect(res.out).toContain('quarantine');
+    expect(res.out).toContain('Proceed? [y/N]');
+    expect(res.out).toContain('Nothing was changed.');
+    expect(await exists(aged)).toBe(true);
+    expect(await readJournal(home.paths)).toEqual([]);
+  });
+
+  it('a check item answered n is kept while a safe item in the same run is cleaned', async () => {
+    const { call, home } = await setup('y\nn\n');
+    const safe = await agedFolder(home.paths.claudeDir, 'old');
+    const check = await agedFolder(
+      home.paths.claudeDir,
+      'recent',
+      new Date('2029-12-25T00:00:00Z'),
+    );
+    const items = JSON.parse((await call('scan', '--offline', '--json')).out).items;
+    const checkId = items.find((i: { path: string }) => i.path === check).id;
+    const res = await call(
+      'clean',
+      '--offline',
+      checkId,
+      items.find((i: { path: string }) => i.path === safe).id,
+    );
+    expect(res.out).toContain(`Delete ${check} anyway? [y/N]`);
+    expect(res.out).toContain(`Aborted ${checkId}: not confirmed`);
+    expect(res.code).toBe(1);
+    expect(await exists(check)).toBe(true);
+    expect(await exists(safe)).toBe(false);
+  });
+
+  it('a keep item passed to clean is refused and nothing runs', async () => {
+    const { call, home } = await setup('y\n');
+    const busy = await agedFolder(home.paths.claudeDir);
+    const child = spawn('sleep', ['30'], { cwd: busy });
+    try {
+      await new Promise((r) => child.once('spawn', r));
+      const id = JSON.parse((await call('scan', '--offline', '--json')).out).items[0].id;
+      const res = await call('clean', '--offline', id);
+      expect(res.code).toBe(1);
+      expect(res.out).toContain(`${id}: keep:`);
+      expect(res.out).not.toContain('Proceed?');
+      expect(await exists(busy)).toBe(true);
+      expect(await readJournal(home.paths)).toEqual([]);
+    } finally {
+      child.kill();
+    }
+  });
+
+  it('show, skip and restore work end to end', async () => {
+    const { call, home } = await setup('y\n');
+    const aged = await agedFolder(home.paths.claudeDir);
+    const id = JSON.parse((await call('scan', '--offline', '--json')).out).items[0].id;
+    expect(JSON.parse((await call('show', id, '--offline', '--json')).out).id).toBe(id);
+    expect((await call('show', id, '--offline')).out).toContain(aged);
+    expect((await call('skip', id)).out).toBe(`Skipped ${id}\n`);
+    expect(JSON.parse((await call('scan', '--offline', '--json')).out).items).toEqual([]);
+    expect(JSON.parse((await call('scan', '--offline', '--json', '--all')).out).items).toHaveLength(
+      1,
+    );
+    const cleaned = await call('clean', '--offline', id);
+    expect(cleaned.code).toBe(0);
+    expect(await exists(aged)).toBe(false);
+    expect((await call('restore', id, '--dry-run')).out).toBe(`Would restore ${id}\n`);
+    expect(await exists(aged)).toBe(false);
+    const res = await call('restore', id);
+    expect(res.code).toBe(0);
+    expect(res.out).toContain('from quarantine');
     expect(await exists(aged)).toBe(true);
   });
 
@@ -177,14 +248,13 @@ describe('cli', () => {
     expect((await call('list-sources')).out).toBe('');
   });
 
-  it('purge removes quarantined items after confirmation', async () => {
-    const { call, home } = await setup('y\n');
-    const folder = join(dirname(home.paths.home), 'fresh');
+  async function quarantined(home: { paths: Parameters<typeof quarantine>[0] }, id: string) {
+    const folder = join(dirname(home.paths.home), id);
     await mkdir(folder);
     await quarantine(
       home.paths,
       {
-        id: 'q2',
+        id,
         kind: 'claude-aged',
         path: folder,
         sizeBytes: 5,
@@ -196,9 +266,49 @@ describe('cli', () => {
       new Date('2030-01-01T00:00:00Z'),
       7,
     );
+    return join(home.paths.dataDir, 'quarantine', id);
+  }
+
+  it('purge lists entries and removes them after confirmation', async () => {
+    const { call, home } = await setup('y\n');
+    const q = await quarantined(home, 'q2');
+    const res = await call('purge', 'q2', 'nope');
+    expect(res.out).toMatch(/q2 {2}5 B {2}\S+q2 {2}expires 2030-01-08/);
+    expect(res.out).toContain('nope: unknown, nothing to purge');
+    expect(await exists(q)).toBe(false);
+  });
+
+  it('purge without a TTY exits 2 and deletes nothing', async () => {
+    const { call, home } = await setup('y\n', false);
+    const q = await quarantined(home, 'q3');
+    expect((await call('purge')).code).toBe(2);
+    expect(await exists(q)).toBe(true);
+  });
+
+  it('purge answered n deletes nothing', async () => {
+    const { call, home } = await setup('n\n');
+    const q = await quarantined(home, 'q4');
     const res = await call('purge');
-    expect(res.out).toContain('q2');
-    expect(await exists(join(home.paths.dataDir, 'quarantine', 'q2'))).toBe(false);
+    expect(res.out).toContain('Nothing was changed.');
+    expect(await exists(q)).toBe(true);
+  });
+
+  it('purge --dry-run changes nothing and never prompts', async () => {
+    const { call, home } = await setup('y\n', false);
+    const q = await quarantined(home, 'q5');
+    const res = await call('purge', '--dry-run');
+    expect(res.code).toBe(0);
+    expect(res.out).toContain('q5');
+    expect(await exists(q)).toBe(true);
+  });
+
+  it('purge with only unknown ids exits 0 without prompting', async () => {
+    const { call, home } = await setup('');
+    await quarantined(home, 'q6');
+    const res = await call('purge', 'zzz');
+    expect(res.code).toBe(0);
+    expect(res.out).toContain('zzz: unknown');
+    expect(res.out).not.toContain('[y/N]');
   });
 
   it('purge --archives reports pinned archives it keeps', async () => {
@@ -219,7 +329,9 @@ describe('cli', () => {
       ]),
     );
     const res = await call('purge', '--archives', 'pin');
-    expect(res.out).toContain('kept pin: contains Claude memory with nowhere to merge');
+    expect(res.out).toContain('kept (contains Claude memory)');
+    expect(res.out).toContain('0 archives entries to delete');
+    expect(res.out).not.toContain('[y/N]');
   });
 
   it('unknown commands and missing ids exit 1', async () => {

@@ -16,7 +16,7 @@ import { isProtected } from './detect/others.js';
 import { formatBytes, renderItem, renderPlan, renderScan } from './output/text.js';
 import { createPrompter } from './prompt.js';
 import { scan, scanOne } from './scan.js';
-import { archiveStats, hasArchive, purgeArchives } from './state/archive.js';
+import { hasArchive, listArchives, purgeArchives } from './state/archive.js';
 import { latestFor } from './state/journal.js';
 import { listQuarantine, purgeQuarantine } from './state/quarantine.js';
 import { addSkip } from './state/skips.js';
@@ -180,16 +180,34 @@ export async function main(argv: string[], io: Io): Promise<number> {
       const ctx = await begin(dry);
       const only = ids.length > 0 ? ids : undefined;
       const store = o.archives === true ? 'archives' : 'quarantine';
-      if (store === 'archives') {
-        const stats = await archiveStats(ctx.paths);
+      const listed =
+        store === 'archives'
+          ? (await listArchives(ctx.paths)).map((a) => ({
+              id: a.id,
+              sizeBytes: a.sizeBytes,
+              where: a.originalDirs.join(', '),
+              expiresAt: a.expiresAt,
+              pinned: a.pinnedMemory,
+            }))
+          : (await listQuarantine(ctx.paths)).map((q) => ({
+              id: q.id,
+              sizeBytes: q.sizeBytes,
+              where: q.originalPath,
+              expiresAt: q.expiresAt,
+              pinned: false,
+            }));
+      const found = listed.filter((e) => !only || only.includes(e.id));
+      for (const e of found) {
         out(
-          `Archives: ${stats.count} (${formatBytes(stats.bytes)})${only ? `, purging ${only.join(', ')}` : ''}`,
+          `${e.id}  ${formatBytes(e.sizeBytes)}  ${e.where}  expires ${e.expiresAt.slice(0, 10)}${e.pinned ? '  kept (contains Claude memory)' : ''}`,
         );
-      } else {
-        const found = (await listQuarantine(ctx.paths)).filter((q) => !only || only.includes(q.id));
-        for (const q of found) out(`${q.id}  ${formatBytes(q.sizeBytes)}  ${q.originalPath}`);
-        out(`${found.length} quarantined item(s)`);
       }
+      for (const id of (only ?? []).filter((id) => !listed.some((e) => e.id === id))) {
+        out(`${id}: unknown, nothing to purge`);
+      }
+      const deletable = found.filter((e) => !e.pinned).length;
+      out(`${deletable} ${store} entr${deletable === 1 ? 'y' : 'ies'} to delete`);
+      if (deletable === 0) return;
       if (dry) return;
       const prompter = createPrompter(io.stdin, io.stdout);
       try {

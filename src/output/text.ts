@@ -7,12 +7,13 @@ const UNITS = ['B', 'kB', 'MB', 'GB', 'TB'];
 export function formatBytes(n: number): string {
   let value = n;
   let unit = 0;
-  while (value >= 1000 && unit < UNITS.length - 1) {
+  const shown = (): string =>
+    unit === 0 || value >= 10 ? Math.round(value).toString() : value.toFixed(1);
+  while (unit < UNITS.length - 1 && Number(shown()) >= 1000) {
     value /= 1000;
     unit++;
   }
-  const text = unit === 0 || value >= 10 ? Math.round(value).toString() : value.toFixed(1);
-  return `${text} ${UNITS[unit]}`;
+  return `${shown()} ${UNITS[unit]}`;
 }
 
 export function formatAge(d: Date | null, now: Date): string {
