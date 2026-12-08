@@ -31,8 +31,12 @@ async function addWorktree(ctx: Ctx, path: string, info: WorktreeRestore): Promi
       return `restored worktree ${path} on branch ${branch}`;
     }
   }
+  // The journal is a plain file: never hand git an option disguised as a commit
+  if (!/^[0-9a-f]{40,64}$/.test(info.head)) {
+    throw new Error(`Cannot restore ${path}: invalid commit id in the journal`);
+  }
   if (!(await has(`${info.head}^{commit}`))) {
-    const r = await ctx.run('git', ['-C', repo, 'fetch', '--quiet', 'origin', info.head], {
+    const r = await ctx.run('git', ['-C', repo, 'fetch', '--quiet', '--', 'origin', info.head], {
       env: GIT_ENV,
       timeoutMs: 30_000,
     });

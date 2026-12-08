@@ -6,7 +6,7 @@ import { restore } from '../../src/actions/restore.js';
 import { DEFAULT_SETTINGS } from '../../src/core/config.js';
 import { run } from '../../src/core/exec.js';
 import type { Ctx, Runner } from '../../src/core/types.js';
-import { latestFor } from '../../src/state/journal.js';
+import { appendJournal, latestFor } from '../../src/state/journal.js';
 import { scan } from '../../src/scan.js';
 import { git, makeHome, makeRepo } from '../helpers/fixtures.js';
 
@@ -113,7 +113,16 @@ describe('restore', () => {
     await git(repo.main, 'gc', '-q', '--prune=now');
     await expect(git(repo.main, 'cat-file', '-e', `${head}^{commit}`)).rejects.toThrow();
     await restore(ctx, id);
-    expect(calls).toContainEqual(['git', '-C', repo.main, 'fetch', '--quiet', 'origin', head]);
+    expect(calls).toContainEqual([
+      'git',
+      '-C',
+      repo.main,
+      'fetch',
+      '--quiet',
+      '--',
+      'origin',
+      head,
+    ]);
     expect((await git(wt, 'rev-parse', 'HEAD')).trim()).toBe(head);
   });
 
@@ -152,5 +161,64 @@ describe('restore', () => {
   it('restore of an unknown id fails with a readable message', async () => {
     const { ctx } = await setup();
     await expect(restore(ctx, 'abc1234')).rejects.toThrow('Nothing to restore for abc1234');
+  });
+});
+
+describe('restore journal validation', () => {
+  it('never fetches a journal head that is not a commit id', async () => {
+    const { ctx, repo, calls } = await setup();
+    const path = join(dirname(repo.main), 'evil');
+    await appendJournal(ctx.paths, {
+      at: NOW.toISOString(),
+      action: 'remove-worktree',
+      id: 'w-evil',
+      kind: 'worktree',
+      path,
+      sizeBytes: 0,
+      verdict: 'safe',
+      evidence: [],
+      worktree: {
+        repoPath: repo.main,
+        remoteUrl: null,
+        branch: null,
+        head: '--upload-pack=touch /tmp/pwned',
+        branchDeleted: false,
+        rescueBranch: null,
+      },
+    });
+    await expect(restore(ctx, 'w-evil')).rejects.toThrow(/invalid commit/);
+    expect(calls.some((c) => c.includes('fetch'))).toBe(false);
+  });
+
+  it('fetches a missing commit with -- before the remote', async () => {
+    const { ctx, repo, calls } = await setup();
+    const path = join(dirname(repo.main), 'far');
+    await appendJournal(ctx.paths, {
+      at: NOW.toISOString(),
+      action: 'remove-worktree',
+      id: 'w-far',
+      kind: 'worktree',
+      path,
+      sizeBytes: 0,
+      verdict: 'safe',
+      evidence: [],
+      worktree: {
+        repoPath: repo.main,
+        remoteUrl: null,
+        branch: null,
+        head: 'a'.repeat(40),
+        branchDeleted: false,
+        rescueBranch: null,
+      },
+    });
+    await expect(restore(ctx, 'w-far')).rejects.toThrow(/neither local nor on origin/);
+    const fetch = calls.find((c) => c.includes('fetch'));
+    expect(fetch?.slice(fetch.indexOf('fetch'))).toEqual([
+      'fetch',
+      '--quiet',
+      '--',
+      'origin',
+      'a'.repeat(40),
+    ]);
   });
 });
