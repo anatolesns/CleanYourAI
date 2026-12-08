@@ -42,13 +42,15 @@ const exists = (p: string): Promise<boolean> =>
     () => false,
   );
 
-const readIndex = async (paths: { dataDir: string }) =>
-  JSON.parse(await readFile(join(paths.dataDir, 'archives', 'index.json'), 'utf8')) as Array<{
-    id: string;
-    pinnedMemory: boolean;
-    expiresAt: string;
-    sizeBytes: number;
-  }>;
+type IndexEntry = { id: string; pinnedMemory: boolean; expiresAt: string; sizeBytes: number };
+
+async function readIndex(paths: { dataDir: string }): Promise<IndexEntry[]> {
+  const data: unknown = JSON.parse(
+    await readFile(join(paths.dataDir, 'archives', 'index.json'), 'utf8'),
+  );
+  if (!Array.isArray(data)) throw new Error('index is not an array');
+  return data;
+}
 
 describe('archives', () => {
   it('archives then restores a session dir named "-home-x y"', async () => {
@@ -141,6 +143,7 @@ describe('archives', () => {
     await expect(archiveSessions(ctx, 'id', [a, b], false)).rejects.toThrow();
     expect(await exists(a.dir)).toBe(true);
     expect(await exists(b.dir)).toBe(true);
+    expect(await exists(join(paths.dataDir, 'archives', 'id'))).toBe(false);
     expect(await exists(join(paths.dataDir, 'archives', 'index.json'))).toBe(false);
   });
 
@@ -172,6 +175,29 @@ describe('archives', () => {
     expect(await exists(s.dir)).toBe(false);
     expect(await readIndex(paths)).toHaveLength(1);
     expect(await exists(join(paths.dataDir, 'archives', 'id', '-a.tar.gz'))).toBe(true);
+  });
+
+  it('rejects bad ids, empty lists and duplicate basenames', async () => {
+    const { ctx, paths } = await setup();
+    const a = await session(paths.projectsDir, '-a');
+    await expect(archiveSessions(ctx, '../x', [a], false)).rejects.toThrow(/Invalid/);
+    await expect(archiveSessions(ctx, 'a/b', [a], false)).rejects.toThrow(/Invalid/);
+    await expect(archiveSessions(ctx, 'id', [], false)).rejects.toThrow(/Nothing/);
+    const twin = { ...a, dir: join(paths.projectsDir, 'sub', '-a') };
+    await expect(archiveSessions(ctx, 'id', [a, twin], false)).rejects.toThrow(/same name/);
+    expect(await exists(a.dir)).toBe(true);
+  });
+
+  it('a corrupt index makes stats throw naming the path and is never overwritten', async () => {
+    const { ctx, paths } = await setup();
+    const file = join(paths.dataDir, 'archives', 'index.json');
+    await mkdir(join(paths.dataDir, 'archives'), { recursive: true });
+    await writeFile(file, '{not json');
+    await expect(archiveStats(paths)).rejects.toThrow(file);
+    const a = await session(paths.projectsDir, '-a');
+    await expect(archiveSessions(ctx, 'id', [a], false)).rejects.toThrow(file);
+    expect(await readFile(file, 'utf8')).toBe('{not json');
+    expect(await exists(a.dir)).toBe(true);
   });
 
   it('stats are zero without archives', async () => {

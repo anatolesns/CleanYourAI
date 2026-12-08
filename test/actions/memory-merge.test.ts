@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyMemoryMerge, planMemoryMerge } from '../../src/actions/memory-merge.js';
@@ -87,4 +87,44 @@ describe('memory merge', () => {
     expect(gone).toEqual({ target: null, copies: [], indexLines: [] });
     await applyMemoryMerge(gone);
   });
+
+  it('uses -2 suffixes, never plans two copies to one destination, rewrites ./ links', async () => {
+    const { paths, main, srcDir, write } = await setup();
+    const target = join(paths.projectsDir, encodeProjectPath(main));
+    await write(target, 'b.md', 't');
+    await write(target, 'b-from-wt1.md', 't');
+    await write(srcDir, 'b.md', 's');
+    await write(srcDir, 'MEMORY.md', '- [b](./b.md)\n');
+    const plan = await planMemoryMerge(await loadSrc(paths, srcDir), main, 'wt1', paths);
+    expect(plan.copies.map((c) => basename(c.to))).toEqual(['b-from-wt1-2.md']);
+    expect(plan.indexLines).toEqual(['- [b](b-from-wt1-2.md)']);
+
+    await write(srcDir, 'b-from-wt1-2.md', 's2');
+    const again = await planMemoryMerge(await loadSrc(paths, srcDir), main, 'wt1', paths);
+    const dests = again.copies.map((c) => basename(c.to));
+    expect(new Set(dests).size).toBe(dests.length);
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    'an unreadable target MEMORY.md aborts and stays unchanged',
+    async () => {
+      const { paths, main, srcDir, write } = await setup();
+      const target = join(paths.projectsDir, encodeProjectPath(main));
+      await write(target, 'MEMORY.md', '- keep me\n');
+      await write(srcDir, 'MEMORY.md', '- [n](n.md)\n');
+      await write(srcDir, 'n.md', 'n');
+      const src = await loadSrc(paths, srcDir);
+      const file = join(target, 'memory', 'MEMORY.md');
+      await chmod(file, 0o000);
+      try {
+        await expect(planMemoryMerge(src, main, 'wt1', paths)).rejects.toThrow();
+        await expect(
+          applyMemoryMerge({ target: join(target, 'memory'), copies: [], indexLines: ['- x'] }),
+        ).rejects.toThrow();
+      } finally {
+        await chmod(file, 0o644);
+      }
+      expect(await readFile(file, 'utf8')).toBe('- keep me\n');
+    },
+  );
 });

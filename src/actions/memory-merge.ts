@@ -17,7 +17,11 @@ const exists = (p: string): Promise<boolean> =>
     () => false,
   );
 
-const readText = (p: string): Promise<string> => readFile(p, 'utf8').catch(() => '');
+const readText = (p: string): Promise<string> =>
+  readFile(p, 'utf8').catch((err: unknown) => {
+    if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return '';
+    throw err;
+  });
 
 async function findTarget(mainRepoPath: string, paths: Paths): Promise<string> {
   const sessions = await readSessionDirs(paths);
@@ -49,7 +53,7 @@ export async function planMemoryMerge(
   const copies: MergePlan['copies'] = [];
   for (const rel of src.memoryFiles.filter((f) => f !== INDEX)) {
     let dest = rel;
-    if (await exists(join(target, rel))) {
+    if (planned.has(rel) || (await exists(join(target, rel)))) {
       let n = 1;
       do dest = suffixed(rel, worktreeName, n++);
       while (planned.has(dest) || (await exists(join(target, dest))));
@@ -65,7 +69,9 @@ export async function planMemoryMerge(
   for (const raw of (await readText(join(srcMemory, INDEX))).split('\n')) {
     let line = raw.trimEnd();
     if (line.trim() === '') continue;
-    for (const [from, to] of renames) line = line.split(`](${from})`).join(`](${to})`);
+    for (const [from, to] of renames) {
+      line = line.split(`](${from})`).join(`](${to})`).split(`](./${from})`).join(`](${to})`);
+    }
     if (!targetLines.has(line.trim()) && !indexLines.includes(line)) indexLines.push(line);
   }
   return { target, copies, indexLines };

@@ -114,6 +114,17 @@ describe('scan', () => {
     expect(archives.bytes).toBeGreaterThan(0);
   });
 
+  it('a corrupt archive index is reported without failing the scan', async () => {
+    const { ctx } = await setup();
+    const dir = join(ctx.paths.dataDir, 'archives');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'index.json'), 'garbage');
+    const { archives } = await scan(ctx, { offline: true });
+    expect(archives.count).toBe(0);
+    expect(archives.bytes).toBe(0);
+    expect(archives.error).toContain(join(dir, 'index.json'));
+  });
+
   it('offline skips fetch and forge, forge evidence is unknown', async () => {
     const { ctx, calls, root } = await setup();
     await repoWithWorktrees(ctx.paths.projectsDir, root);

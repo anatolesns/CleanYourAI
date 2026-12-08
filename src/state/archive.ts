@@ -55,7 +55,12 @@ async function readIndex(paths: Paths): Promise<ArchiveEntry[]> {
     if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return [];
     throw err;
   }
-  const data: unknown = JSON.parse(text);
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`Archive index ${indexFile(paths)} is corrupt; fix or remove it by hand`);
+  }
   if (!Array.isArray(data) || !data.every(isEntry)) {
     throw new Error(`Archive index ${indexFile(paths)} is corrupt; fix or remove it by hand`);
   }
@@ -85,6 +90,12 @@ export async function archiveSessions(
   keepMemory: boolean,
 ): Promise<void> {
   const { paths } = ctx;
+  if (id === '' || id.includes('/') || id.includes('..'))
+    throw new Error(`Invalid archive id ${id}`);
+  if (dirs.length === 0) throw new Error('Nothing to archive');
+  if (new Set(dirs.map((d) => basename(d.dir))).size !== dirs.length) {
+    throw new Error('Two session folders share the same name');
+  }
   const entries = await readIndex(paths);
   if (entries.some((e) => e.id === id)) throw new Error(`Archive ${id} already exists`);
   const idDir = join(root(paths), id);

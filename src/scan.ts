@@ -23,7 +23,7 @@ export interface ScanResult {
   generatedAt: string;
   items: Item[];
   skipped: number;
-  archives: { count: number; bytes: number };
+  archives: { count: number; bytes: number; error?: string };
   lastFetch: Record<string, string | null>;
 }
 
@@ -266,7 +266,11 @@ export async function scan(
     generatedAt: ctx.now().toISOString(),
     items: (opts.includeSkipped ? items : visible).sort((a, b) => b.sizeBytes - a.sizeBytes),
     skipped: items.length - visible.length,
-    archives: await archiveStats(ctx.paths),
+    archives: await archiveStats(ctx.paths).catch((err: unknown) => ({
+      count: 0,
+      bytes: 0,
+      error: err instanceof Error ? err.message : String(err),
+    })),
     lastFetch: Object.fromEntries(fetched.map(([r, d]) => [r, d?.toISOString() ?? null])),
   };
 }
