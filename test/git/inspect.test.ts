@@ -160,6 +160,20 @@ describe('listWorktrees', () => {
     );
     expect(list).toHaveLength(3);
     expect(list[0]?.head).toMatch(/^[0-9a-f]{40}$/);
+    expect(list.map((w) => w.locked)).toEqual([null, null, null]);
+  });
+
+  it('reports locked worktrees with their reason', async () => {
+    const a = await repo.addWorktree('la');
+    const b = await repo.addWorktree('lb');
+    await git(repo.main, 'worktree', 'lock', a);
+    await git(repo.main, 'worktree', 'lock', '--reason', 'usb', b);
+    const list = await listWorktrees(run, repo.main);
+    expect(list.map((w) => [w.path, w.locked])).toEqual([
+      [repo.main, null],
+      [a, ''],
+      [b, 'usb'],
+    ]);
   });
 });
 

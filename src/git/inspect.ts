@@ -170,7 +170,9 @@ export async function inspectWorktree(
 export async function listWorktrees(
   run: Runner,
   repo: string,
-): Promise<{ path: string; head: string; branch: string | null; isMain: boolean }[]> {
+): Promise<
+  { path: string; head: string; branch: string | null; isMain: boolean; locked: string | null }[]
+> {
   const r = await run('git', ['worktree', 'list', '--porcelain'], { cwd: repo, env: GIT_ENV });
   if (r.code !== 0) return [];
   return r.stdout
@@ -186,6 +188,8 @@ export async function listWorktrees(
         head: field('HEAD') ?? '',
         branch: field('branch')?.replace(/^refs\/heads\//, '') ?? null,
         isMain: i === 0,
+        // `locked` alone, or `locked <reason>`
+        locked: lines(block).includes('locked') ? '' : (field('locked') ?? null),
       };
     });
 }

@@ -37,6 +37,7 @@ type Plan = {
   cwdError?: string;
   gitTrees?: string[];
   insideGitTree?: string;
+  locked?: string;
 };
 
 const CONCURRENCY = 4;
@@ -124,7 +125,14 @@ async function plan(
     plans.push({ ...p, id: itemId(p.kind, p.path) });
   };
   for (const w of listed.flat().filter((w) => !w.isMain)) {
-    if (await isDir(w.path)) await add({ kind: 'worktree', path: w.path, lastUsed: null });
+    if (await isDir(w.path)) {
+      await add({
+        kind: 'worktree',
+        path: w.path,
+        lastUsed: null,
+        ...(w.locked !== null && { locked: w.locked }),
+      });
+    }
   }
   for (const [i, c] of userDirs.entries()) {
     const k = kinds[i];
@@ -172,7 +180,7 @@ async function worktreeItem(
           head: git.head,
         };
   const { verdict, evidence } = worktreeVerdict(
-    { inspection, forge, inUse, lastUsed },
+    { inspection, forge, inUse, lastUsed, ...(p.locked !== undefined && { locked: p.locked }) },
     ctx.settings,
     ctx.now(),
   );

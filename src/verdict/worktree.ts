@@ -76,7 +76,13 @@ function repoEvidence(inspection: Inspection): Evidence {
 }
 
 export function worktreeVerdict(
-  f: { inspection: Inspection; forge: ForgeStatus; inUse: boolean; lastUsed: Date | null },
+  f: {
+    inspection: Inspection;
+    forge: ForgeStatus;
+    inUse: boolean;
+    lastUsed: Date | null;
+    locked?: string;
+  },
   s: Settings,
   now: Date,
 ): { verdict: Verdict; evidence: Evidence[] } {
@@ -88,10 +94,20 @@ export function worktreeVerdict(
     reviewEvidence(f.forge),
     idle,
     inUseEvidence(f.inUse),
+    ...(f.locked === undefined
+      ? []
+      : [
+          {
+            check: 'locked',
+            status: 'fail' as const,
+            detail: f.locked === '' ? 'locked' : `locked: ${f.locked}`,
+          },
+        ]),
   ];
 
   const keep =
     f.inUse ||
+    f.locked !== undefined ||
     f.forge.state === 'open' ||
     (git !== null && (git.dirtyCount > 0 || git.stashCount > 0));
   if (keep) return { verdict: 'keep', evidence };

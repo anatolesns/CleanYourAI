@@ -392,3 +392,19 @@ describe('user-dir containing git working trees', () => {
     });
   });
 });
+
+describe('locked worktrees', () => {
+  it('a locked worktree is keep with evidence "locked"', async () => {
+    const { ctx, root } = await setup();
+    const { pushed } = await repoWithWorktrees(ctx.paths.projectsDir, root);
+    const repoMain = join(root, 'main');
+    await git(repoMain, 'worktree', 'lock', '--reason', 'on a USB disk', pushed);
+    const item = (await scan(ctx, { offline: true })).items.find((i) => i.path === pushed);
+    expect(item?.verdict).toBe('keep');
+    expect(item?.evidence).toContainEqual({
+      check: 'locked',
+      status: 'fail',
+      detail: 'locked: on a USB disk',
+    });
+  });
+});
