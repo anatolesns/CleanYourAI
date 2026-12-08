@@ -2,6 +2,8 @@ import type { Evidence, Verdict } from '../core/types.js';
 
 const HOUR_MS = 3600 * 1000;
 
+export const GIT_TEMP_HOURS = 1;
+
 export function idleEvidence(lastUsed: Date | null, thresholdHours: number, now: Date): Evidence {
   const label = thresholdHours % 24 === 0 ? `${thresholdHours / 24}d` : `${thresholdHours}h`;
   if (lastUsed === null) {

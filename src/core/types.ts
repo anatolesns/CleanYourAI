@@ -1,5 +1,3 @@
-import type { Blocker, Group } from '../verdict/groups.js';
-
 export type Verdict = 'safe' | 'check' | 'keep';
 
 export type ItemKind =
@@ -10,6 +8,20 @@ export interface Evidence {
   status: 'ok' | 'fail' | 'unknown';
   detail: string;
   entries?: string[];
+}
+
+export type Group = 'now' | 'soon' | 'decide' | 'risk' | 'keep';
+
+export type Remedy =
+  'check-online' | 'ignore-age' | 'keep-files' | 'mark-rebuildable' | 'show-push' | 'show-process';
+
+export interface Blocker {
+  check: string;
+  status: 'fail' | 'unknown';
+  text: string;
+  remedies: Remedy[];
+  entries?: string[];
+  daysLeft?: number;
 }
 
 export interface WorktreeInfo {

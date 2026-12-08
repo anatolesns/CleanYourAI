@@ -4,7 +4,7 @@ import type { Ctx, Evidence, Item, ItemKind, Verdict, WorktreeInfo } from '../co
 import type { SessionDir } from '../detect/claude-projects.js';
 import { forgeStatus, type ForgeStatus } from '../git/forge.js';
 import { inspectWorktree } from '../git/inspect.js';
-import { agedVerdict, inUseEvidence } from '../verdict/aged.js';
+import { agedVerdict, GIT_TEMP_HOURS, inUseEvidence } from '../verdict/aged.js';
 import { worktreeVerdict } from '../verdict/worktree.js';
 
 export type Plan = {
@@ -109,7 +109,7 @@ export function plainItem(
         lastUsed: p.lastUsed,
         inUse,
         maxAgeDays: ctx.settings.agedDays,
-        ...(p.kind === 'git-temp' && { maxAgeHours: 1 }),
+        ...(p.kind === 'git-temp' && { maxAgeHours: GIT_TEMP_HOURS }),
       },
       ctx.now(),
     ));

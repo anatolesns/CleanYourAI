@@ -83,9 +83,9 @@ describe('scan', () => {
     expect(byPath[pushed]?.worktree?.branch).toBe('pushed');
     expect(byPath[dirty]?.verdict).toBe('keep');
     expect(byPath[pushed]?.group).toBe('now');
-    expect(byPath[pushed]?.blockers?.map((b) => b.check)).toEqual(['review']);
+    expect(byPath[pushed]?.blockers).toEqual([]);
     expect(byPath[dirty]?.group).toBe('keep');
-    expect(byPath[dirty]?.blockers?.map((b) => b.check)).toEqual(['uncommitted', 'review']);
+    expect(byPath[dirty]?.blockers?.map((b) => b.check)).toEqual(['uncommitted']);
   });
 
   it('reports orphan session dirs as safe and attaches sessions to their worktree', async () => {

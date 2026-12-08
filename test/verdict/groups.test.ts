@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/core/config.js';
 import type { Evidence, Item } from '../../src/core/types.js';
+import { agedVerdict, GIT_TEMP_HOURS } from '../../src/verdict/aged.js';
 import { classify } from '../../src/verdict/groups.js';
 
 const now = new Date('2026-12-08T12:00:00Z');
@@ -122,5 +123,39 @@ describe('classify', () => {
       }),
     );
     expect(r.blockers[0]?.daysLeft).toBe(1);
+  });
+
+  it('review unknown: blocker kept on check, dropped on safe and keep', () => {
+    expect(run(item('check', [bad('idle'), bad('review', 'unknown')])).blockers).toHaveLength(2);
+    expect(run(item('safe', [bad('review', 'unknown')]))).toEqual({ group: 'now', blockers: [] });
+    expect(run(item('keep', [bad('uncommitted'), bad('review', 'unknown')])).blockers).toHaveLength(
+      1,
+    );
+  });
+
+  it('git-temp idle fail text uses the detector threshold', () => {
+    const r = run(item('check', [bad('idle')], { kind: 'git-temp', lastUsed: daysAgo(0) }));
+    expect(r.blockers[0]?.text).toBe('used 0 h ago (threshold 1 h)');
+    const e = agedVerdict(
+      { lastUsed: new Date(daysAgo(0)), inUse: false, maxAgeDays: 30, maxAgeHours: GIT_TEMP_HOURS },
+      now,
+    );
+    expect(e.evidence[0]?.detail).toContain('threshold 1h');
+  });
+
+  it('git-temp idle unknown -> risk', () => {
+    const r = run(item('check', [bad('idle', 'unknown')], { kind: 'git-temp', lastUsed: null }));
+    expect(r.group).toBe('risk');
+  });
+
+  it('handmade + pushed fail -> risk, keep-files remedy kept', () => {
+    const r = run(item('check', [bad('pushed'), bad('handmade-ignored', 'fail', ['.env'])]));
+    expect(r.group).toBe('risk');
+    expect(r.blockers.flatMap((b) => b.remedies)).toEqual(['show-push', 'keep-files']);
+  });
+
+  it('handmade without entries falls back to the evidence detail', () => {
+    const r = run(item('check', [bad('handmade-ignored')]));
+    expect(r.blockers[0]?.text).toBe('handmade-ignored detail');
   });
 });

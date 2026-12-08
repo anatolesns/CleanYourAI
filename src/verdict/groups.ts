@@ -1,18 +1,5 @@
-import type { Evidence, Item, Settings } from '../core/types.js';
-
-export type Group = 'now' | 'soon' | 'decide' | 'risk' | 'keep';
-
-export type Remedy =
-  'check-online' | 'ignore-age' | 'keep-files' | 'mark-rebuildable' | 'show-push' | 'show-process';
-
-export interface Blocker {
-  check: string;
-  status: 'fail' | 'unknown';
-  text: string;
-  remedies: Remedy[];
-  entries?: string[];
-  daysLeft?: number;
-}
+import type { Blocker, Evidence, Group, Item, Settings } from '../core/types.js';
+import { GIT_TEMP_HOURS } from './aged.js';
 
 const DAY_MS = 24 * 3600 * 1000;
 const HOUR_MS = 3600 * 1000;
@@ -27,7 +14,7 @@ function idleBlocker(item: Item, e: Evidence, settings: Settings, now: Date): Bl
     return {
       check: 'idle',
       status: 'fail',
-      text: `used ${h} h ago (threshold 1 h)`,
+      text: `used ${h} h ago (threshold ${GIT_TEMP_HOURS} h)`,
       remedies: ['ignore-age'],
     };
   }
@@ -51,7 +38,7 @@ function toBlocker(item: Item, e: Evidence, settings: Settings, now: Date): Bloc
       return {
         check: e.check,
         status,
-        text: `ignored files would be lost: ${entries.join(', ')}`,
+        text: entries.length > 0 ? `ignored files would be lost: ${entries.join(', ')}` : e.detail,
         remedies: entries.some((x) => x.endsWith('/'))
           ? ['keep-files', 'mark-rebuildable']
           : ['keep-files'],
@@ -77,7 +64,9 @@ export function classify(
   now: Date,
 ): { group: Group; blockers: Blocker[] } {
   const open = item.evidence.filter((e) => e.status !== 'ok');
-  const blockers = open.map((e) => toBlocker(item, e, settings, now));
+  const blockers = open
+    .filter((e) => !(e.check === 'review' && item.verdict !== 'check'))
+    .map((e) => toBlocker(item, e, settings, now));
   if (item.verdict === 'safe') return { group: 'now', blockers };
   if (item.verdict === 'keep') return { group: 'keep', blockers };
   if (open.length === 1 && open[0]?.check === 'idle' && open[0].status === 'fail') {
