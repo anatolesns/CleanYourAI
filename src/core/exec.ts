@@ -5,6 +5,7 @@ export const GIT_ENV: NodeJS.ProcessEnv = {
   GIT_TERMINAL_PROMPT: '0',
   GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
   GIT_OPTIONAL_LOCKS: '0',
+  LC_ALL: 'C',
 };
 
 const hasCode = (e: unknown, code: string): boolean =>

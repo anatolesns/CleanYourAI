@@ -36,6 +36,7 @@ describe('run', () => {
   it('exposes non-interactive git env', () => {
     expect(GIT_ENV.GIT_TERMINAL_PROMPT).toBe('0');
     expect(GIT_ENV.GIT_SSH_COMMAND).toBe('ssh -o BatchMode=yes');
+    expect(GIT_ENV.LC_ALL).toBe('C');
   });
 
   it('does not flag timeout on output overflow', async () => {
