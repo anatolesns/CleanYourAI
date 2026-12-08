@@ -1,5 +1,5 @@
 import { useInput } from 'ink';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { validateRebuildable } from '../../core/rebuildable.js';
 import type { Item } from '../../core/types.js';
 import { keyAction } from '../state/keys.js';
@@ -28,6 +28,8 @@ export function useActionMenu(
 ) {
   const [cursor, setCursor] = useState(0);
   const [view, setView] = useState<MenuView>({ name: 'list' });
+  // set when the user leaves during a check, so its late end closes nothing
+  const left = useRef(false);
   const close = () => dispatch({ type: 'closeMenu', id: item.id });
 
   const submit = async (pattern: string) => {
@@ -46,7 +48,9 @@ export function useActionMenu(
         return dispatch({ type: 'choose', item, choice: entry.choice });
       case 'check-online':
         setView({ name: 'checking' });
-        return void actions.checkOnline(item.id).then(close);
+        return void actions.checkOnline(item.id).then(() => {
+          if (!left.current) close();
+        });
       case 'mark':
         return setView({ name: 'input', value: entry.pattern, error: null });
       case 'info':
@@ -55,8 +59,14 @@ export function useActionMenu(
   };
 
   useInput((input, key) => {
-    if (view.name === 'checking') return;
     const action = keyAction(input, key);
+    if (view.name === 'checking') {
+      if (action?.type === 'escape' || action?.type === 'interrupt') {
+        left.current = true;
+        dispatch(action);
+      }
+      return;
+    }
     if (limited && action?.type !== 'escape' && action?.type !== 'interrupt') return;
     if (view.name === 'input') {
       if (action?.type === 'escape' || action?.type === 'interrupt') setView({ name: 'list' });

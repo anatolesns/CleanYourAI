@@ -163,6 +163,23 @@ describe('ActionMenu', () => {
     expect(refresh).toHaveBeenCalledWith('wt-1');
   });
 
+  it('goes back with Escape while checking online; the late result closes nothing', async () => {
+    let done: () => void = () => undefined;
+    const refresh = vi.fn(() => new Promise<void>((r) => (done = r)));
+    const { term } = await open(make('decide', [review]), refresh);
+    await term.press(DOWN, ENTER);
+    expect(term.frame()).toContain('checking…');
+    await term.press(ESC);
+    expect(term.frame()).toBe('main {}');
+    // reopen the menu on the same item before the check ends
+    await term.press(ENTER);
+    expect(term.frame()).toContain('Check online');
+    done();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(refresh).toHaveBeenCalledWith('wt-1');
+    expect(term.frame()).toContain('Check online');
+  });
+
   it('offers only the processes for a keep item', async () => {
     const use: Blocker = {
       check: 'in-use',
