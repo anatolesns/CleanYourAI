@@ -54,6 +54,12 @@ describe('pushCommand', () => {
     );
   });
 
+  it('replaces C1 control characters such as CSI (U+009B) with ?', () => {
+    expect(pushCommand(withBranch('a\u009bb', '/h/\u0085x'))).toBe(
+      "git -C '/h/?x' push -u origin 'HEAD:refs/heads/a?b'",
+    );
+  });
+
   it('is null when pushed, without evidence or without worktree', () => {
     expect(
       pushCommand(item({ evidence: [{ check: 'pushed', status: 'ok', detail: 'x' }] })),

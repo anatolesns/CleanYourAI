@@ -1,8 +1,6 @@
 import type { Item } from '../core/types.js';
 
-const quote = (s: string): string =>
-  // eslint-disable-next-line no-control-regex
-  `'${s.replace(/[\x00-\x1f\x7f]/g, '?').replaceAll("'", "'\\''")}'`;
+const quote = (s: string): string => `'${s.replace(/\p{Cc}/gu, '?').replaceAll("'", "'\\''")}'`;
 
 export function pushCommand(item: Item): string | null {
   if (item.worktree === undefined) return null;
