@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { ItemKind, Paths } from '../core/types.js';
@@ -24,21 +25,39 @@ const PROTECTED_FILES = ['settings.json', 'CLAUDE.md', 'credentials.json'];
 const PROTECTED_DIRS = ['skills', 'commands', 'agents', 'plugins'];
 const GIT_TEMP_NAME = /^tmp_(pack|obj|idx)_/;
 
+// Both the given and the real path: a symlink must not bypass the protection
+function forms(p: string): string[] {
+  const resolved = resolve(p);
+  try {
+    const real = realpathSync(resolved);
+    return real === resolved ? [resolved] : [resolved, real];
+  } catch {
+    return [resolved];
+  }
+}
+
+const within = (p: string, dir: string): boolean => p === dir || p.startsWith(dir + sep);
+
 export function isProtected(paths: Paths, p: string): boolean {
-  const target = resolve(p);
-  const claudeDir = resolve(paths.claudeDir);
-  const guarded = [claudeDir, resolve(paths.projectsDir), resolve(paths.home, '.claude.json')];
-  if (guarded.some((g) => g === target || g.startsWith(target + sep))) return true;
-  if (PROTECTED_FILES.some((f) => target === join(claudeDir, f))) return true;
+  const targets = forms(p);
+  const matches = (base: string, test: (target: string, b: string) => boolean): boolean =>
+    forms(base).some((b) => targets.some((t) => test(t, b)));
+  const isAncestor = (t: string, b: string): boolean => within(b, t);
+  const guarded = [paths.claudeDir, paths.projectsDir, join(paths.home, '.claude.json')];
+  if (guarded.some((g) => matches(g, isAncestor))) return true;
+  // cya's own data and config: never scanned, neither as a parent nor from inside
+  const own = [paths.dataDir, dirname(paths.configFile)];
+  if (own.some((g) => matches(g, (t, b) => within(b, t) || within(t, b)))) return true;
+  const claudeDirs = forms(paths.claudeDir);
+  if (claudeDirs.some((c) => PROTECTED_FILES.some((f) => targets.includes(join(c, f))))) {
+    return true;
+  }
   if (
-    PROTECTED_DIRS.some((d) => {
-      const dir = join(claudeDir, d);
-      return target === dir || target.startsWith(dir + sep);
-    })
+    claudeDirs.some((c) => PROTECTED_DIRS.some((d) => targets.some((t) => within(t, join(c, d)))))
   ) {
     return true;
   }
-  return target.split(sep).includes('memory');
+  return targets.some((t) => t.split(sep).includes('memory'));
 }
 
 async function walk(root: string): Promise<{ newest: Date | null; gitTrees: string[] }> {

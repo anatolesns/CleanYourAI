@@ -204,6 +204,42 @@ describe('isProtected', () => {
   });
 });
 
+describe('isProtected through symlinks and cya own folders', () => {
+  it('protects a ~/.claude that is a symlink into a dotfiles folder', async () => {
+    const { paths } = await setup();
+    const real = join(paths.home, 'dotfiles', 'claude');
+    await mkdir(join(real, 'skills'), { recursive: true });
+    await mkdir(join(real, 'debug'), { recursive: true });
+    await symlink(real, paths.claudeDir);
+    expect(isProtected(paths, real)).toBe(true);
+    expect(isProtected(paths, join(real, 'skills', 'x'))).toBe(true);
+    expect(isProtected(paths, join(real, 'settings.json'))).toBe(true);
+    expect(isProtected(paths, join(paths.home, 'dotfiles'))).toBe(true);
+    expect(isProtected(paths, join(real, 'debug', 'old'))).toBe(false);
+    const found = await detectUserSourceDirs([join(paths.home, 'dotfiles')], paths);
+    expect(found.map((c) => c.path)).toEqual([]);
+  });
+
+  it('protects the cya data and config folders, their parents and contents', async () => {
+    const { paths } = await setup();
+    const share = join(paths.home, '.local', 'share');
+    await mkdir(join(paths.dataDir, 'quarantine'), { recursive: true });
+    await mkdir(join(share, 'other-app'), { recursive: true });
+    await mkdir(dirname(paths.configFile), { recursive: true });
+    for (const p of [
+      share,
+      paths.dataDir,
+      join(paths.dataDir, 'quarantine'),
+      dirname(paths.configFile),
+      join(paths.home, '.config'),
+    ]) {
+      expect(isProtected(paths, p), p).toBe(true);
+    }
+    const found = await detectUserSourceDirs([share], paths);
+    expect(found.map((c) => c.path)).toEqual([join(share, 'other-app')]);
+  });
+});
+
 describe('never returns protected paths', () => {
   it('filters settings.json, skills/ and projects/x/memory', async () => {
     const { paths } = await setup();
