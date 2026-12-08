@@ -231,6 +231,33 @@ describe('cli', () => {
     expect((await readJournal(home.paths)).map((e) => e.action)).toEqual(['purge']);
   });
 
+  it('restore never purges first: an expired quarantined item can still be restored', async () => {
+    const { call, home } = await setup();
+    const folder = join(dirname(home.paths.home), 'expired');
+    await mkdir(folder);
+    await writeFile(join(folder, 'f'), 'x');
+    await quarantine(
+      home.paths,
+      {
+        id: 'q9',
+        kind: 'claude-aged',
+        path: folder,
+        sizeBytes: 1,
+        partialSize: false,
+        lastUsed: null,
+        verdict: 'safe',
+        evidence: [],
+      },
+      new Date('2020-01-01T00:00:00Z'),
+      7,
+    );
+    const res = await call('restore', 'q9');
+    expect(res.code).toBe(0);
+    expect(res.out).toContain('from quarantine');
+    expect(await readFile(join(folder, 'f'), 'utf8')).toBe('x');
+    expect((await readJournal(home.paths)).map((e) => e.action)).toEqual(['restore']);
+  });
+
   it('add rejects protected and missing paths, remove drops a source', async () => {
     const { call, home } = await setup();
     const protectedRes = await call('add', join(home.paths.claudeDir, 'skills'));

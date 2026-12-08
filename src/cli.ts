@@ -39,7 +39,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
   const err = (text: string): void => void io.stderr.write(`${text}\n`);
   let code = 0;
 
-  async function begin(dryRun: boolean): Promise<Ctx> {
+  async function begin(skipPurge: boolean): Promise<Ctx> {
     const paths = resolvePaths(io.env, io.uid ?? 0);
     const ctx: Ctx = {
       paths,
@@ -47,7 +47,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
       now: io.now ?? (() => new Date()),
       run: io.run ?? run,
     };
-    if (!dryRun) for (const w of await purgeExpired(ctx)) err(`cya: warning: ${w}`);
+    if (!skipPurge) for (const w of await purgeExpired(ctx)) err(`cya: warning: ${w}`);
     return ctx;
   }
 
@@ -151,7 +151,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
     .description('Restore a cleaned item from quarantine, archive or the journal')
     .option('--dry-run', 'only check that something can be restored')
     .action(async (id: string, o: { dryRun?: boolean }) => {
-      const ctx = await begin(o.dryRun === true);
+      // No startup purge: it could delete the very item asked for
+      const ctx = await begin(true);
       if (o.dryRun === true) {
         const known =
           (await listQuarantine(ctx.paths)).some((q) => q.id === id) ||
