@@ -1,0 +1,6 @@
+dist
+docs
+.superpowers
+.worktrees
+node_modules
+package-lock.json
