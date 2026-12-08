@@ -10,7 +10,7 @@ npm i -g cleanyourai
 
 The command is `cya`.
 
-Requirements: Linux, Node.js >= 20, git. `gh` and `glab` are optional; when present they are used to check whether a branch has a merged pull or merge request.
+Requirements: Linux, Node.js >= 20, git 2.17 or later. `gh` and `glab` are optional; when present they are used to check whether a branch has a merged pull or merge request.
 
 ## Usage
 
@@ -44,9 +44,11 @@ cya skip <id>            # hide an item until it grows or the skip period ends
 - A `keep` item can never be cleaned.
 - A git branch is deleted only when its commit is on a remote. A rescue branch (`cya/rescue/...`) is created only when no branch contains the commit.
 - If an item changes between the preview and the confirmation, the action is cancelled for that item.
-- Files and plain folders, worktrees whose main repo is gone, and main clones go to a quarantine for 7 days and can be restored with `cya restore`.
+- Files and plain folders, worktrees whose main repo is gone, and main clones go to a quarantine for 7 days and can be restored whole with `cya restore` during that time.
 - Linked worktrees are removed with `git worktree remove`. `cya restore` recreates them from the journal when the commit is on a remote or on a `cya/rescue/` branch. Hand-made ignored files such as `.env` cannot come back; the preview says so.
-- Claude session folders are archived for 90 days before they can be purged.
+- Claude session folders are archived. An archive lasts 90 days unless you purge it earlier with `cya purge --archives`; an archive pinned because it holds Claude memory with nowhere to merge never expires.
+- Every `cya` command, except `--dry-run` runs and `cya restore`, first deletes the quarantine entries and archives that have expired.
+- A plain folder that holds a git working tree, or sits inside one, is never judged on its age alone: it needs your confirmation, and it is kept when anything inside it is kept. Locked worktrees are kept. A worktree that git cannot inspect is refused, never quarantined.
 - Agent memory is merged or kept pinned, never dropped. Settings, `CLAUDE.md`, skills, commands, agents, plugins and credentials are always protected.
 
 ## Files

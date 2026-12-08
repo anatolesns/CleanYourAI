@@ -19,7 +19,7 @@ Find folders left by AI coding agents (worktrees, caches, session data) that `cy
 1. Get what is already covered:
    - `cya scan --json --offline` (items have `path`, `sizeBytes`, `verdict`; also `archives`, `lastFetch`)
    - `cya list-sources`
-2. Explore, read-only. Skip anything already covered in step 1 and anything under `~/.claude` (Claude Code's own data, already covered by `cya`):
+2. Explore, read-only. Skip anything already covered in step 1 and anything under `~/.claude` (Claude Code's own config and data: cya scans its leftovers and protects the rest):
    - Hidden folders of `$HOME`, recent and large: `du -sh -- ~/.[!.]* 2>/dev/null | sort -rh | head -20`, then `stat` the suspects for their last modification.
    - Worktrees outside known repos: folders whose `.git` is a file (`gitdir: ...`). Check with `git -C <dir> status --short` and `git -C <dir> log -1 --format=%cr`.
    - Working directories of recent transcripts: the `cwd` of `~/.claude/projects/*/*.jsonl` files modified in the last 30 days; list those that do not exist or sit outside known repos.
