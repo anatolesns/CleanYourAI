@@ -1,0 +1,121 @@
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { run } from '../../src/core/exec.js';
+import { DEFAULT_SETTINGS } from '../../src/core/config.js';
+import { fetchRepo, inspectWorktree, lastFetchAt, listWorktrees } from '../../src/git/inspect.js';
+import { git, makeRepo } from '../helpers/fixtures.js';
+
+let root: string;
+let repo: Awaited<ReturnType<typeof makeRepo>>;
+
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'cya-git-')));
+  repo = await makeRepo(root);
+});
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+async function commit(cwd: string, file: string): Promise<void> {
+  await writeFile(join(cwd, file), `${file}\n`);
+  await git(cwd, 'add', file);
+  await git(cwd, 'commit', '-q', '-m', file);
+}
+
+describe('inspectWorktree', () => {
+  it('clean pushed branch worktree', async () => {
+    const wt = await repo.addWorktree('b');
+    await commit(wt, 'a.txt');
+    await git(wt, 'push', '-q', 'origin', 'b');
+    await git(wt, 'fetch', '-q');
+    const s = await inspectWorktree(run, wt, DEFAULT_SETTINGS.rebuildable);
+    expect(s?.dirtyCount).toBe(0);
+    expect(s?.remoteBranchesContainingHead).toEqual(['origin/b']);
+    expect(s?.branch).toBe('b');
+    expect(s?.mainRepoPath).toBe(repo.main);
+    expect(s?.remoteUrl).toBe(`file://${repo.bare}`);
+    expect(s?.lastCommitAt).toBeInstanceOf(Date);
+    expect(s?.trackedLastModified).toBeInstanceOf(Date);
+  });
+
+  it('detached HEAD not on remote', async () => {
+    const wt = await repo.addWorktree('d', { detached: true });
+    await commit(wt, 'a.txt');
+    const s = await inspectWorktree(run, wt, []);
+    expect(s?.remoteBranchesContainingHead).toEqual([]);
+    expect(s?.branch).toBeNull();
+  });
+
+  it('no upstream is not treated as unpushed when the commit is on the remote', async () => {
+    const wt = await repo.addWorktree('nt');
+    const s = await inspectWorktree(run, wt, []);
+    expect(await git(wt, 'config', '--get', 'branch.nt.remote').catch(() => '')).toBe('');
+    expect(s?.remoteBranchesContainingHead).toEqual(['origin/main']);
+  });
+
+  it('counts dirty, untracked and stash for this branch only', async () => {
+    const wt = await repo.addWorktree('s');
+    const other = await repo.addWorktree('o');
+    await writeFile(join(other, 'README.md'), 'other\n');
+    await git(other, 'stash', 'push', '-q');
+    await writeFile(join(wt, 'README.md'), 'changed\n');
+    await git(wt, 'stash', 'push', '-q');
+    await writeFile(join(wt, 'README.md'), 'again\n');
+    await writeFile(join(wt, 'new.txt'), 'n\n');
+    const s = await inspectWorktree(run, wt, []);
+    expect(s?.dirtyCount).toBe(2);
+    expect(s?.stashCount).toBe(1);
+  });
+
+  it('separates rebuildable from handmade ignored files', async () => {
+    const wt = await repo.addWorktree('ig');
+    await writeFile(join(wt, '.gitignore'), 'node_modules\n.env\n');
+    await git(wt, 'add', '.gitignore');
+    await git(wt, 'commit', '-q', '-m', 'ignore');
+    await mkdir(join(wt, 'node_modules'));
+    await writeFile(join(wt, 'node_modules', 'x'), 'x');
+    await writeFile(join(wt, '.env'), 'A=1');
+    const s = await inspectWorktree(run, wt, DEFAULT_SETTINGS.rebuildable);
+    expect(s?.handmadeIgnored).toEqual(['.env']);
+  });
+
+  it('returns null when the main repo was deleted', async () => {
+    const wt = await repo.addWorktree('gone');
+    await rm(repo.main, { recursive: true });
+    expect(await inspectWorktree(run, wt, [])).toBeNull();
+  });
+
+  it('returns null outside a repository', async () => {
+    expect(await inspectWorktree(run, root, [])).toBeNull();
+  });
+});
+
+describe('listWorktrees', () => {
+  it('lists main and linked worktrees', async () => {
+    const wt = await repo.addWorktree('l');
+    const det = await repo.addWorktree('dd', { detached: true });
+    const list = await listWorktrees(run, repo.main);
+    expect(list.map((w) => [w.path, w.branch, w.isMain])).toEqual(
+      expect.arrayContaining([
+        [repo.main, 'main', true],
+        [wt, 'l', false],
+        [det, null, false],
+      ]),
+    );
+    expect(list).toHaveLength(3);
+    expect(list[0]?.head).toMatch(/^[0-9a-f]{40}$/);
+  });
+});
+
+describe('fetchRepo', () => {
+  it('fetch never prompts', async () => {
+    await git(repo.main, 'remote', 'set-url', 'origin', 'https://127.0.0.1:9/x.git');
+    expect(await fetchRepo(run, repo.main)).toBe(false);
+  });
+
+  it('succeeds on a local remote and records the fetch time', async () => {
+    expect(await lastFetchAt(repo.main)).toBeNull();
+    expect(await fetchRepo(run, repo.main)).toBe(true);
+    expect(await lastFetchAt(repo.main)).toBeInstanceOf(Date);
+  });
+});
