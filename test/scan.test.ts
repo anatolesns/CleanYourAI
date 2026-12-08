@@ -446,4 +446,30 @@ describe('locked worktrees', () => {
       detail: 'locked: on a USB disk',
     });
   });
+
+  it('reports progress once per fetched repo and never when offline', async () => {
+    const { ctx, root } = await setup();
+    await mkdir(join(root, 'a'));
+    await mkdir(join(root, 'b'));
+    const a = await makeRepo(join(root, 'a'));
+    const b = await makeRepo(join(root, 'b'));
+    await session(ctx.paths.projectsDir, '-a', a.main);
+    await session(ctx.paths.projectsDir, '-b', b.main);
+    const seen: Array<[number, number, string]> = [];
+    await scan(ctx, { offline: false, onProgress: (d, t, r) => void seen.push([d, t, r]) });
+    expect(seen.map(([d, t]) => [d, t])).toEqual([
+      [1, 2],
+      [2, 2],
+    ]);
+    expect(seen.map(([, , r]) => r).sort()).toEqual([a.main, b.main].sort());
+    const off: unknown[] = [];
+    await scan(ctx, { offline: true, onProgress: () => void off.push(1) });
+    expect(off).toEqual([]);
+    await scan(ctx, {
+      offline: false,
+      onProgress: () => {
+        throw new Error('boom');
+      },
+    });
+  });
 });

@@ -71,9 +71,12 @@ async function linkedMain(path: string): Promise<string | null> {
   return (await isDir(main)) ? main : null;
 }
 
+type OnProgress = (done: number, total: number, repo: string) => void;
+
 async function plan(
   ctx: Ctx,
   fetch: boolean,
+  onProgress?: OnProgress,
 ): Promise<{ plans: Plan[]; sessions: SessionDir[]; repos: string[] }> {
   const sessions = await readSessionDirs(ctx.paths);
   const repos = new Set(await knownRepos(sessions));
@@ -86,7 +89,18 @@ async function plan(
       if (main !== null) repos.add(main);
     }
   }
-  if (fetch) await mapLimit([...repos], (r) => fetchRepo(ctx.run, r));
+  if (fetch) {
+    let done = 0;
+    await mapLimit([...repos], async (r) => {
+      await fetchRepo(ctx.run, r);
+      done += 1;
+      try {
+        onProgress?.(done, repos.size, r);
+      } catch {
+        // a faulty observer must not break the scan
+      }
+    });
+  }
 
   const [aged, tmp, temp, listed] = await Promise.all([
     detectClaudeAged(ctx.paths),
@@ -134,8 +148,11 @@ async function plan(
   return { plans, sessions, repos: [...repos].sort() };
 }
 
-async function build(ctx: Ctx, opts: { offline: boolean; fetch: boolean; onlyId?: string }) {
-  const found = await plan(ctx, opts.fetch);
+async function build(
+  ctx: Ctx,
+  opts: { offline: boolean; fetch: boolean; onlyId?: string; onProgress?: OnProgress },
+) {
+  const found = await plan(ctx, opts.fetch, opts.onProgress);
   const selected = found.plans.filter((p) => opts.onlyId === undefined || p.id === opts.onlyId);
   const containers = selected.filter((p) => p.kind === 'user-dir').map((p) => p.realPath);
   // Items inside a selected user-dir are needed to judge it
@@ -171,9 +188,13 @@ async function build(ctx: Ctx, opts: { offline: boolean; fetch: boolean; onlyId?
 
 export async function scan(
   ctx: Ctx,
-  opts: { offline: boolean; includeSkipped?: boolean },
+  opts: { offline: boolean; includeSkipped?: boolean; onProgress?: OnProgress },
 ): Promise<ScanResult> {
-  const { items, repos } = await build(ctx, { offline: opts.offline, fetch: !opts.offline });
+  const { items, repos } = await build(ctx, {
+    offline: opts.offline,
+    fetch: !opts.offline,
+    ...(opts.onProgress !== undefined && { onProgress: opts.onProgress }),
+  });
   const skips = await loadSkips(ctx.paths);
   const visible = items.filter((i) => !isSkipped(skips[i.id], i, ctx.now(), ctx.settings.skipDays));
   const fetched = await Promise.all(
