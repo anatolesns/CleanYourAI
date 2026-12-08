@@ -16,6 +16,7 @@ import { RowLine } from './RowLine.js';
 // header, footer rule + selection + keys, and one spare line so Ink never clears the screen
 const CHROME_LINES = 1 + 3 + 1;
 const MIN_COLUMNS = 80;
+const MIN_ROWS = 16;
 
 export function MainScreen({
   scan,
@@ -28,14 +29,16 @@ export function MainScreen({
 }) {
   const columns = useTerminalWidth();
   const termRows = useTerminalRows();
-  const height = Math.max(3, termRows - CHROME_LINES - DETAIL_LINES);
+  const height = Math.max(1, termRows - CHROME_LINES - DETAIL_LINES);
   const start = useViewport(state.cursor, rows.length, height);
   const selection = useMemo(
     () => selectionTotals(scan.items, state.selected),
     [scan.items, state.selected],
   );
   const total = useMemo(() => scan.items.reduce((n, i) => n + i.sizeBytes, 0), [scan.items]);
-  if (columns < MIN_COLUMNS) return <NarrowNotice />;
+  if (columns < MIN_COLUMNS || termRows < MIN_ROWS) {
+    return <NarrowNotice narrow={columns < MIN_COLUMNS} />;
+  }
 
   const { progress, error } = scan;
   const status =

@@ -26,9 +26,13 @@ export function useUi(
     // rows follow items here; folding alone must not re-anchor the cursor
   }, [items]);
 
+  const { showSkipped } = state;
+  const reported = useRef(showSkipped);
   useEffect(() => {
-    onShowSkipped?.(state.showSkipped);
-  }, [state.showSkipped]);
+    if (reported.current === showSkipped) return;
+    reported.current = showSkipped;
+    onShowSkipped?.(showSkipped);
+  }, [showSkipped, onShowSkipped]);
 
   useEffect(() => {
     shown.current = rows;

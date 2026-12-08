@@ -20,6 +20,16 @@ describe('truncateMiddle', () => {
   });
 });
 
+describe('truncate with wide characters', () => {
+  it('counts display width and never splits a surrogate pair', () => {
+    expect(truncate('日本語日本語', 7)).toBe('日本語…');
+    expect(truncate('a😀😀😀', 4)).toBe('a😀…');
+    expect(truncate('😀😀', 1)).toBe('');
+    expect(truncateMiddle('日本語😀日本語', 8)).toBe('日本…語');
+    expect(truncateMiddle('😀😀😀😀😀😀', 7)).toBe('😀…😀');
+  });
+});
+
 describe('truncate', () => {
   it('cuts with an ellipsis inside the width', () => {
     expect(truncate('abcdef', 4)).toBe('abc…');

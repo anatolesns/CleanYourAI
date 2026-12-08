@@ -1,3 +1,4 @@
+import stringWidth from 'string-width';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Blocker, Group, Item } from '../../src/core/types.js';
 import { MainScreen } from '../../src/ui/components/MainScreen.js';
@@ -177,5 +178,33 @@ describe('MainScreen', () => {
     expect(frame).toContain('evil?[2Jname?');
     expect(frame).toContain('bad?]0;title? text');
     expect(frame.replaceAll('\n', '')).not.toMatch(/\p{Cc}/u);
+  });
+
+  it('shows a notice under 16 rows and a screen that fits at 16 rows', async () => {
+    const many = Array.from({ length: 40 }, (_, i) =>
+      make(`wt-${String(i).padStart(2, '0')}`, 'soon', (500 - i) * MB, [idle(3)]),
+    );
+    const short = open(many, 100, 15);
+    expect(short.frame()).toContain('Please enlarge the terminal (at least 80x16)');
+    expect(short.frame()).not.toContain('found');
+    short.resize(100, 16);
+    await short.press();
+    await new Promise((r) => setTimeout(r, 50));
+    await short.press(...Array<string>(20).fill(DOWN));
+    expect(short.frame()).toMatch(/> {3}\[ \] wt-19/);
+    expect((short.frame().match(/\n/g) ?? []).length + 1).toBeLessThan(16);
+  });
+
+  it('keeps every line within the terminal width with wide characters', async () => {
+    const wide = make('x', 'soon', 5 * MB, [
+      { check: 'idle', status: 'fail', text: '使用中'.repeat(40), remedies: [], daysLeft: 1 },
+    ]);
+    wide.path = `/home/me/${'日本語-😀/'.repeat(20)}終わり`;
+    const term = open([wide], 80);
+    await term.press(DOWN);
+    const lines = term.frame().split('\n');
+    expect(lines.every((l) => stringWidth(l) <= 80)).toBe(true);
+    expect(term.frame()).toContain('…');
+    expect(term.frame()).not.toContain('\uFFFD');
   });
 });
