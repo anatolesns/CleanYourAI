@@ -18,6 +18,7 @@ Requirements: Linux, Node.js >= 20, git. `gh` and `glab` are optional; when pres
 cya scan                 # list items with a verdict
 cya scan --json          # same, as JSON (schemaVersion 1)
 cya scan --offline       # do not fetch or query forges
+cya scan --all           # include skipped items
 cya show <id>            # one item with its evidence
 cya clean <id>           # preview, then typed confirmation
 cya clean --all-safe     # every item judged safe, still previewed
@@ -33,7 +34,7 @@ cya skip <id>            # hide an item until it grows or the skip period ends
 
 ## Verdicts
 
-- `safe`: nothing of value found (pushed, clean, idle, not in use).
+- `safe`: for a worktree, nothing of value found (pushed, clean, idle, not in use). For other items, idle and not in use.
 - `check`: something could not be verified or needs your judgment; each item is confirmed one by one.
 - `keep`: never cleaned.
 
@@ -41,10 +42,11 @@ cya skip <id>            # hide an item until it grows or the skip period ends
 
 - Nothing is deleted without a preview and a confirmation typed on an interactive terminal. There is no `--yes` option; with a non-interactive stdin, `cya` refuses and exits with code 2.
 - A `keep` item can never be cleaned.
-- A git branch is deleted only when its commit is on a remote. Otherwise a rescue branch (`cya/rescue/...`) is kept.
+- A git branch is deleted only when its commit is on a remote. A rescue branch (`cya/rescue/...`) is created only when no branch contains the commit.
 - If an item changes between the preview and the confirmation, the action is cancelled for that item.
-- Cleaned items go to a quarantine for 7 days and can be restored with `cya restore`.
-- Session folders are archived for 90 days before they can be purged.
+- Files and plain folders, worktrees whose main repo is gone, and main clones go to a quarantine for 7 days and can be restored with `cya restore`.
+- Linked worktrees are removed with `git worktree remove`. `cya restore` recreates them from the journal when the commit is on a remote or on a `cya/rescue/` branch. Hand-made ignored files such as `.env` cannot come back; the preview says so.
+- Claude session folders are archived for 90 days before they can be purged.
 - Agent memory is merged or kept pinned, never dropped. Settings, `CLAUDE.md`, skills, commands, agents, plugins and credentials are always protected.
 
 ## Files
