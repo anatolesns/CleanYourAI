@@ -136,7 +136,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
           const res = await executeClean(ctx, plan, (s) =>
             prompter.confirm(`Delete ${s.item.path} anyway? [y/N] `),
           );
-          out(`Done: ${res.done.length} item(s), freed ${formatBytes(res.freedBytes)}`);
+          out(
+            `Done: ${res.done.length} item(s), freed ${formatBytes(res.freedBytes)}, moved to quarantine ${formatBytes(res.quarantinedBytes)}`,
+          );
           for (const a of res.aborted) out(`Aborted ${a.id}: ${a.reason}`);
           for (const w of res.warnings) out(`Warning ${w.id}: ${w.reason}`);
           if (res.aborted.length > 0) code = 1;

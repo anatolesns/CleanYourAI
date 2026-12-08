@@ -101,7 +101,7 @@ describe('cli', () => {
     const aged = await agedFolder(home.paths.claudeDir);
     const res = await call('clean', '--all-safe', '--offline');
     expect(res.out).toContain('Proceed? [y/N]');
-    expect(res.out).toContain('Done: 1 item(s)');
+    expect(res.out).toMatch(/Done: 1 item\(s\), freed 0 B, moved to quarantine [\d.]+ k?B/);
     expect(res.code).toBe(0);
     expect(await exists(aged)).toBe(false);
   });

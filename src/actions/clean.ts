@@ -17,6 +17,8 @@ export interface CleanStep {
   memory: MergePlan | null;
   needsItemConfirm: boolean;
   restorable: boolean;
+  // What `restore` will not bring back, when the rest of the item can come back
+  notRestored: string | null;
 }
 
 export interface CleanPlan {
@@ -137,7 +139,14 @@ async function previewMemory(ctx: Ctx, item: Item, sessions: SessionDir[], repo:
 
 async function planStep(ctx: Ctx, item: Item, all: SessionDir[]): Promise<CleanStep | string> {
   if (item.verdict === 'keep') return `keep: ${problems(item)}`;
-  const base = { item, deleteBranch: false, rescueBranch: null, memory: null, restorable: true };
+  const base = {
+    item,
+    deleteBranch: false,
+    rescueBranch: null,
+    memory: null,
+    restorable: true,
+    notRestored: null,
+  };
   const confirm = item.verdict === 'check';
   if (item.kind === 'session-dir') {
     const memory = await previewMemory(ctx, item, sessionsOf(item, all), null);
@@ -149,13 +158,16 @@ async function planStep(ctx: Ctx, item: Item, all: SessionDir[]): Promise<CleanS
   const facts = await worktreeFacts(ctx, item);
   if (facts.risk !== null) return facts.risk;
   const branch = item.worktree?.branch ?? null;
-  // `worktree remove --force` deletes hand-made ignored files for good
-  const handmade = item.evidence.some((e) => e.check === 'handmade-ignored' && e.status !== 'ok');
-  // A quarantined folder comes back whole
-  const restorable = facts.folder || !handmade;
+  // `worktree remove --force` deletes hand-made ignored files for good; a quarantined folder
+  // comes back whole
+  const handmade = facts.folder
+    ? undefined
+    : item.evidence.find((e) => e.check === 'handmade-ignored' && e.status !== 'ok');
+  const restorable = handmade === undefined;
   return {
     ...base,
-    action: 'remove-worktree',
+    action: facts.folder ? 'quarantine' : 'remove-worktree',
+    notRestored: handmade?.detail.replace(/^ignored files: /, '') ?? null,
     deleteBranch:
       !facts.folder && branch !== null && !branch.startsWith(RESCUE_PREFIX) && facts.onRemote,
     rescueBranch: facts.rescueBranch,
@@ -296,7 +308,8 @@ async function removeWorktree(ctx: Ctx, step: CleanStep, item: Item): Promise<st
 }
 
 async function execute(ctx: Ctx, step: CleanStep, item: Item): Promise<string | null> {
-  if (step.action === 'remove-worktree') return removeWorktree(ctx, step, item);
+  // A worktree folder labelled `quarantine` still needs its sessions, memory and journal
+  if (item.kind === 'worktree') return removeWorktree(ctx, step, item);
   const archive = step.action === 'archive-sessions';
   if (archive) await mergeAndArchive(ctx, item, null);
   else await quarantine(ctx.paths, item, ctx.now(), ctx.settings.quarantineDays);
@@ -318,11 +331,13 @@ export async function executeClean(
   aborted: { id: string; reason: string }[];
   warnings: { id: string; reason: string }[];
   freedBytes: number;
+  quarantinedBytes: number;
 }> {
   const done: string[] = [];
   const aborted: { id: string; reason: string }[] = [];
   const warnings: { id: string; reason: string }[] = [];
   let freedBytes = 0;
+  let quarantinedBytes = 0;
   for (const step of plan.steps) {
     const id = step.item.id;
     if (interrupt.requested()) {
@@ -343,10 +358,11 @@ export async function executeClean(
       const warning = await interrupt.critical(() => execute(ctx, step, fresh));
       if (warning !== null) warnings.push({ id, reason: warning });
       done.push(id);
-      freedBytes += fresh.sizeBytes;
+      if (step.action === 'quarantine') quarantinedBytes += fresh.sizeBytes;
+      else freedBytes += fresh.sizeBytes;
     } catch (err) {
       aborted.push({ id, reason: message(err) });
     }
   }
-  return { done, aborted, warnings, freedBytes };
+  return { done, aborted, warnings, freedBytes, quarantinedBytes };
 }

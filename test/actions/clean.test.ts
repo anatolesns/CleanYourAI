@@ -181,7 +181,12 @@ describe('clean', () => {
     await writeFile(join(wt, '.env'), 'SECRET=1');
     const id = await idOf(ctx, wt);
     const plan = await planClean(ctx, [id], { offline: true });
-    expect(plan.steps[0]).toMatchObject({ restorable: false, needsItemConfirm: true });
+    expect(plan.steps[0]).toMatchObject({
+      action: 'remove-worktree',
+      restorable: false,
+      notRestored: '.env',
+      needsItemConfirm: true,
+    });
     await writeFile(join(wt, '.env.local'), 'SECRET=2');
     const res = await executeClean(ctx, plan, yes);
     expect(res.aborted).toEqual([
@@ -432,9 +437,16 @@ describe('clean', () => {
     ctx.settings.sources = [root];
     const id = await idOf(ctx, wt);
     const plan = await planClean(ctx, [id], { offline: true });
-    expect(plan.steps[0]).toMatchObject({ restorable: true, needsItemConfirm: true });
+    expect(plan.steps[0]).toMatchObject({
+      action: 'quarantine',
+      restorable: true,
+      notRestored: null,
+      needsItemConfirm: true,
+    });
     const res = await executeClean(ctx, plan, yes);
     expect(res.done).toEqual([id]);
+    expect(res.freedBytes).toBe(0);
+    expect(res.quarantinedBytes).toBe(plan.steps[0]?.item.sizeBytes);
     expect((await listQuarantine(ctx.paths)).map((q) => q.originalPath)).toEqual([wt]);
   });
 
@@ -453,7 +465,11 @@ describe('clean', () => {
     ]);
     await git(repo.main, 'branch', '-q', '-D', 'side');
     const plan = await planClean(ctx, [id], { offline: true });
-    expect(plan.steps[0]).toMatchObject({ deleteBranch: false, restorable: true });
+    expect(plan.steps[0]).toMatchObject({
+      action: 'quarantine',
+      deleteBranch: false,
+      restorable: true,
+    });
     expect(plan.steps[0]?.memory?.target).toBeNull();
     const res = await executeClean(ctx, plan, yes);
     expect(res.done).toEqual([id]);

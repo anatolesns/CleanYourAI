@@ -81,7 +81,9 @@ function renderStep(s: CleanStep): string[] {
     `  path: ${item.path}`,
   ];
   if (s.needsItemConfirm) lines.push('  needs your confirmation for this item');
-  if (!s.restorable) lines.push('  WARNING: this item cannot be restored once removed');
+  if (s.notRestored !== null)
+    lines.push(`  WARNING: restore will not bring back: ${s.notRestored}`);
+  else if (!s.restorable) lines.push('  WARNING: this item cannot be restored once removed');
   if (s.memory !== null) {
     lines.push(
       s.memory.target === null

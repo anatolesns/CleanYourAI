@@ -42,6 +42,7 @@ const step = (over: Partial<CleanStep> = {}): CleanStep => ({
   memory: null,
   needsItemConfirm: false,
   restorable: true,
+  notRestored: null,
   ...over,
 });
 
@@ -111,6 +112,7 @@ describe('renderPlan', () => {
         [
           step({
             restorable: false,
+            notRestored: 'notes.txt',
             needsItemConfirm: true,
             deleteBranch: true,
             rescueBranch: 'cya/rescue/x',
@@ -126,7 +128,8 @@ describe('renderPlan', () => {
         [{ id: 'zzz', reason: 'keep: in use' }],
       ),
     );
-    expect(text).toContain('cannot be restored');
+    expect(text).toContain('WARNING: restore will not bring back: notes.txt');
+    expect(text).not.toContain('cannot be restored');
     expect(text).toContain('needs your confirmation');
     expect(text).toContain('/a.md -> /m/a.md');
     expect(text).toContain('branch feat will be deleted');
@@ -134,6 +137,11 @@ describe('renderPlan', () => {
     expect(text).toContain('handmade-ignored: notes.txt is ignored');
     expect(text).toContain('zzz: keep: in use');
     expect(text).toContain('Total: 646 MB');
+  });
+
+  it('says "cannot be restored" only when nothing can come back', () => {
+    expect(renderPlan(plan([step({ restorable: false })]))).toContain('cannot be restored');
+    expect(renderPlan(plan([step({ action: 'quarantine' })]))).not.toMatch(/restore/);
   });
 
   it('says when a memory has nowhere to merge', () => {
