@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '../src/core/config.js';
 import { run } from '../src/core/exec.js';
 import type { Ctx, Runner } from '../src/core/types.js';
 import { scan, scanOne } from '../src/scan.js';
+import { archiveSessions } from '../src/state/archive.js';
 import { addSkip } from '../src/state/skips.js';
 import { git, makeHome, makeRepo } from './helpers/fixtures.js';
 
@@ -97,6 +98,20 @@ describe('scan', () => {
     expect(byPath[unknown]?.verdict).toBe('check');
     expect(byPath[attached]).toBeUndefined();
     expect(byPath[pushed]?.sessionDirs).toEqual([attached]);
+  });
+
+  it('reports real archive stats', async () => {
+    const { ctx } = await setup();
+    const dir = await session(ctx.paths.projectsDir, '-old', '/gone');
+    await archiveSessions(
+      ctx,
+      'a1',
+      [{ dir, cwd: '/gone', lastActivity: null, memoryFiles: [] }],
+      false,
+    );
+    const { archives } = await scan(ctx, { offline: true });
+    expect(archives.count).toBe(1);
+    expect(archives.bytes).toBeGreaterThan(0);
   });
 
   it('offline skips fetch and forge, forge evidence is unknown', async () => {

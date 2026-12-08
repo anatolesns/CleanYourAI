@@ -13,6 +13,7 @@ import { knownRepos, readSessionDirs, type SessionDir } from './detect/claude-pr
 import { fetchRepo, inspectWorktree, lastFetchAt, listWorktrees } from './git/inspect.js';
 import { forgeStatus, type ForgeStatus } from './git/forge.js';
 import { pathsInUse } from './platform/linux.js';
+import { archiveStats } from './state/archive.js';
 import { loadSkips, isSkipped } from './state/skips.js';
 import { agedVerdict, inUseEvidence } from './verdict/aged.js';
 import { worktreeVerdict } from './verdict/worktree.js';
@@ -265,7 +266,7 @@ export async function scan(
     generatedAt: ctx.now().toISOString(),
     items: (opts.includeSkipped ? items : visible).sort((a, b) => b.sizeBytes - a.sizeBytes),
     skipped: items.length - visible.length,
-    archives: { count: 0, bytes: 0 },
+    archives: await archiveStats(ctx.paths),
     lastFetch: Object.fromEntries(fetched.map(([r, d]) => [r, d?.toISOString() ?? null])),
   };
 }
