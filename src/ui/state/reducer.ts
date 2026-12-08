@@ -1,11 +1,11 @@
-import type { Group } from '../../core/types.js';
+import type { Group, Item } from '../../core/types.js';
 import { isSmall, rowKey, type Row } from './rows.js';
 
 export type Screen =
   | { name: 'main' }
   | { name: 'menu'; id: string }
   | { name: 'preview' }
-  | { name: 'confirm'; id: string }
+  | { name: 'confirm'; id: string; back: Screen }
   | { name: 'progress' }
   | { name: 'summary' }
   | { name: 'exit' };
@@ -25,9 +25,9 @@ export interface UiState {
 }
 
 export type UiAction =
-  | { type: 'up' | 'down' | 'left' | 'right' | 'space' | 'enter' | 'escape' }
+  | { type: 'up' | 'down' | 'left' | 'right' | 'space' | 'enter' | 'escape' | 'interrupt' }
   // `next` are the rows built from the new items; the reducer's rows are the current ones
-  | { type: 'itemsChanged'; ids: string[]; next: Row[] };
+  | { type: 'itemsChanged'; items: Item[]; next: Row[] };
 
 export function initialUiState(): UiState {
   return {
@@ -40,7 +40,10 @@ export function initialUiState(): UiState {
   };
 }
 
-const choiceFor = (group: Group): Choice => (group === 'soon' ? { ignoreAge: true } : {});
+const canIgnoreAge = (item: Item): boolean =>
+  item.blockers?.some((b) => b.remedies.includes('ignore-age')) === true;
+
+const choiceFor = (item: Item): Choice => (canIgnoreAge(item) ? { ignoreAge: true } : {});
 
 const setFold = (state: UiState, group: Group, folded: boolean, cursor = state.cursor) =>
   state.folded[group] === folded && cursor === state.cursor
@@ -75,12 +78,12 @@ function select(state: UiState, row: Row): UiState {
     const { id, group } = row.item;
     if (group === undefined || group === 'keep') return state;
     const { [id]: was, ...rest } = state.selected;
-    return { ...state, selected: was ? rest : { ...rest, [id]: choiceFor(group) } };
+    return { ...state, selected: was ? rest : { ...rest, [id]: choiceFor(row.item) } };
   }
   if (row.kind !== 'group' || (row.group !== 'now' && row.group !== 'soon')) return state;
   const selected = { ...state.selected };
-  if (row.ids.every((id) => id in selected)) for (const id of row.ids) delete selected[id];
-  else for (const id of row.ids) selected[id] = { ...selected[id], ...choiceFor(row.group) };
+  if (row.items.every((i) => i.id in selected)) for (const i of row.items) delete selected[i.id];
+  else for (const i of row.items) selected[i.id] = { ...selected[i.id], ...choiceFor(i) };
   return { ...state, selected };
 }
 
@@ -101,31 +104,53 @@ function enter(state: UiState, row: Row): UiState {
   }
 }
 
-function itemsChanged(state: UiState, ids: string[], next: Row[], rows: Row[]): UiState {
-  const present = new Set(ids);
-  const selected = Object.fromEntries(
-    Object.entries(state.selected).filter(([id]) => present.has(id)),
-  );
+// After a scan: drop gone or now-kept items, and an ignored age the item can no longer ignore
+function keptSelection(selected: Record<string, Choice>, items: Item[]): Record<string, Choice> {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const kept: Record<string, Choice> = {};
+  for (const [id, choice] of Object.entries(selected)) {
+    const item = byId.get(id);
+    if (item === undefined || item.group === undefined || item.group === 'keep') continue;
+    const { ignoreAge, ...rest } = choice;
+    kept[id] = ignoreAge && canIgnoreAge(item) ? choice : rest;
+  }
+  return kept;
+}
+
+function itemsChanged(state: UiState, items: Item[], next: Row[], rows: Row[]): UiState {
   const index = new Map(next.map((r, i) => [rowKey(r), i]));
   let cursor = 0;
-  for (let i = Math.min(state.cursor, rows.length - 1); i >= 0; i -= 1) {
-    const found = index.get(rowKey(rows[i]));
-    if (found !== undefined) {
-      cursor = found;
-      break;
+  // with only command rows before (first scan), start at the top
+  if (rows.some((r) => r.kind !== 'command')) {
+    for (let i = Math.min(state.cursor, rows.length - 1); i >= 0; i -= 1) {
+      const found = index.get(rowKey(rows[i]));
+      if (found !== undefined) {
+        cursor = found;
+        break;
+      }
     }
   }
+  const present = new Set(items.map((i) => i.id));
   const screen: Screen =
     'id' in state.screen && !present.has(state.screen.id) ? { name: 'main' } : state.screen;
-  return { ...state, cursor, selected, screen };
+  return { ...state, cursor, selected: keptSelection(state.selected, items), screen };
 }
 
 export function reducer(state: UiState, action: UiAction, rows: Row[]): UiState {
-  if (action.type === 'itemsChanged') return itemsChanged(state, action.ids, action.next, rows);
-  if (action.type === 'escape') {
-    if (state.screen.name === 'main') return { ...state, screen: { name: 'exit' } };
-    if (state.screen.name === 'progress' || state.screen.name === 'exit') return state;
-    return { ...state, screen: { name: 'main' } };
+  if (action.type === 'itemsChanged') return itemsChanged(state, action.items, action.next, rows);
+  // Ctrl-C is a plain escape outside a clean; during one the clean flow handles it
+  if (action.type === 'escape' || action.type === 'interrupt') {
+    switch (state.screen.name) {
+      case 'main':
+        return { ...state, screen: { name: 'exit' } };
+      case 'progress':
+      case 'exit':
+        return state;
+      case 'confirm':
+        return { ...state, screen: state.screen.back };
+      default:
+        return { ...state, screen: { name: 'main' } };
+    }
   }
   const row = rows[state.cursor];
   if (state.screen.name !== 'main' || row === undefined) return state;

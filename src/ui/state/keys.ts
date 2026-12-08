@@ -9,5 +9,6 @@ export function keyAction(input: string, key: Key): UiAction | null {
   if (key.return) return { type: 'enter' };
   if (key.escape) return { type: 'escape' };
   if (input === ' ') return { type: 'space' };
+  if (key.ctrl && input === 'c') return { type: 'interrupt' };
   return null;
 }

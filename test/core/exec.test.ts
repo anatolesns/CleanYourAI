@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GIT_ENV, run } from '../../src/core/exec.js';
+import { exitAfter, GIT_ENV, liveGroups, run } from '../../src/core/exec.js';
 
 describe('run', () => {
   it('never throws and reports missing binaries', async () => {
@@ -67,5 +67,18 @@ describe('run', () => {
         else process.env[n] = v;
       }
     }
+  });
+});
+
+describe('exitAfter', () => {
+  it('kills the live child groups before exiting with the code', async () => {
+    const t0 = Date.now();
+    const child = run('sh', ['-c', 'sleep 30 & wait'], { timeoutMs: 60_000 });
+    while (liveGroups.size === 0) await new Promise((r) => setTimeout(r, 5));
+    const codes: number[] = [];
+    exitAfter(3, (code) => codes.push(code));
+    expect(codes).toEqual([3]);
+    expect((await child).code).toBeNull();
+    expect(Date.now() - t0).toBeLessThan(2000);
   });
 });

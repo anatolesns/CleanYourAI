@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkOnline } from '../../actions/online.js';
 import type { Ctx, Item } from '../../core/types.js';
 import { scan, type ScanResult } from '../../scan/index.js';
+import { withChecks } from '../state/merge.js';
 
 export interface ScanHandlers {
   all(result: ScanResult): void;
@@ -20,6 +21,8 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 export function useOnlineCheck(ctx: Ctx, handlers: ScanHandlers) {
   const [progress, setProgress] = useState<Progress | null>(null);
   const generation = useRef(0);
+  // single checks applied since the current whole scan started
+  const checked = useRef(new Map<string, Item | null>());
   const latest = useRef(handlers);
   latest.current = handlers;
 
@@ -34,6 +37,7 @@ export function useOnlineCheck(ctx: Ctx, handlers: ScanHandlers) {
     async (offline: boolean): Promise<boolean> => {
       const mine = ++generation.current;
       const current = () => mine === generation.current;
+      checked.current = new Map();
       if (!offline) setProgress({ done: 0, total: 0 });
       try {
         const result = await scan(ctx, {
@@ -42,7 +46,9 @@ export function useOnlineCheck(ctx: Ctx, handlers: ScanHandlers) {
             if (current()) setProgress({ done, total });
           },
         });
-        if (current()) latest.current.all(result);
+        if (current()) {
+          latest.current.all({ ...result, items: withChecks(result.items, checked.current) });
+        }
       } catch (e) {
         if (current()) latest.current.failed(message(e));
       } finally {
@@ -58,7 +64,10 @@ export function useOnlineCheck(ctx: Ctx, handlers: ScanHandlers) {
       const mine = generation.current;
       try {
         const item = await checkOnline(ctx, id);
-        if (mine === generation.current) latest.current.one(id, item);
+        if (mine === generation.current) {
+          checked.current.set(id, item);
+          latest.current.one(id, item);
+        }
       } catch (e) {
         if (mine === generation.current) latest.current.failed(message(e));
       }

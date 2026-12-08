@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Ctx, Item } from '../../core/types.js';
+import { replaceItem } from '../state/merge.js';
 import { useOnlineCheck, type Progress } from './useOnlineCheck.js';
 
 export interface Scan {
@@ -12,13 +13,6 @@ export interface Scan {
 }
 
 type Data = Pick<Scan, 'status' | 'items' | 'skipped' | 'error'>;
-
-function replaceItem(items: Item[], id: string, item: Item | null): Item[] {
-  if (item === null) return items.filter((i) => i.id !== id);
-  return items.some((i) => i.id === id)
-    ? items.map((i) => (i.id === id ? item : i))
-    : [...items, item];
-}
 
 // Offline scan first for an immediate list, then an online scan with progress.
 export function useScan(ctx: Ctx): Scan {

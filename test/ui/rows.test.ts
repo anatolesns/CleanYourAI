@@ -50,7 +50,11 @@ describe('buildRows', () => {
       bytes: 157_000,
       folded: true,
     });
-    expect(rows[0]).toMatchObject({ count: 158, ids: ['big', ...small.map((s) => s.id)] });
+    const header = rows[0];
+    expect(header?.kind === 'group' && header.items.map((i) => i.id)).toEqual([
+      'big',
+      ...small.map((s) => s.id),
+    ]);
   });
 
   it('lists small items under their row when it is open', () => {

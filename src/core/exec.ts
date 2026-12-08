@@ -39,6 +39,15 @@ export const liveGroups = {
   },
 };
 
+// Leaves at once: pending scans would otherwise keep the process alive
+export function exitAfter(
+  code: number,
+  exit: (code: number) => void = (c) => process.exit(c),
+): void {
+  liveGroups.killAll();
+  exit(code);
+}
+
 export const run: Runner = (cmd, args, opts = {}) =>
   new Promise((resolve) => {
     let timedOut = false;

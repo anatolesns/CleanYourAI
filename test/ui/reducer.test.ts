@@ -147,11 +147,12 @@ describe('reducer: itemsChanged', () => {
     const next = buildRows(moved, at, 0);
     const after = reducer(
       { ...at, selected: { s1: { ignoreAge: true }, n1: {} } },
-      { type: 'itemsChanged', ids: moved.map((i) => i.id), next },
+      { type: 'itemsChanged', items: moved, next },
       rows,
     );
     expect(rowKey(next[after.cursor])).toBe('item:s1');
-    expect(after.selected).toEqual({ s1: { ignoreAge: true }, n1: {} });
+    // risk has no ignore-age remedy: the age is no longer ignored
+    expect(after.selected).toEqual({ s1: {}, n1: {} });
   });
 
   it('moves to the nearest previous row and drops vanished ids', () => {
@@ -160,7 +161,7 @@ describe('reducer: itemsChanged', () => {
     const next = buildRows(left, at, 0);
     const after = reducer(
       { ...at, selected: { r2: {}, n2: {}, n1: {} } },
-      { type: 'itemsChanged', ids: left.map((i) => i.id), next },
+      { type: 'itemsChanged', items: left, next },
       rows,
     );
     expect(rowKey(next[after.cursor])).toBe('item:r1');
@@ -171,7 +172,61 @@ describe('reducer: itemsChanged', () => {
     const { at, rows } = on(items, 'group:now');
     const left = items.filter((i) => i.group !== 'now');
     const next = buildRows(left, at, 0);
-    const after = reducer(at, { type: 'itemsChanged', ids: left.map((i) => i.id), next }, rows);
+    const after = reducer(at, { type: 'itemsChanged', items: left, next }, rows);
     expect(after.cursor).toBe(0);
+  });
+
+  it('puts the cursor on the first row after the first scan', () => {
+    const rows = buildRows([], open, 0);
+    const next = buildRows(items, open, 0);
+    const after = reducer(open, { type: 'itemsChanged', items, next }, rows);
+    expect(rowKey(next[after.cursor])).toBe('group:now');
+  });
+
+  it('drops a selected item that became keep', () => {
+    const { at, rows } = on(items, 'group:now');
+    const moved = items.map((i) => (i.id === 'r1' ? item('r1', 'keep') : i));
+    const after = reducer(
+      { ...at, selected: { r1: {}, n1: {} } },
+      { type: 'itemsChanged', items: moved, next: buildRows(moved, at, 0) },
+      rows,
+    );
+    expect(after.selected).toEqual({ n1: {} });
+  });
+
+  it('keeps the ignored age while the item can still ignore it', () => {
+    const { at, rows } = on(items, 'group:now');
+    const after = reducer(
+      { ...at, selected: { s1: { ignoreAge: true, keepFiles: true } } },
+      { type: 'itemsChanged', items, next: rows },
+      rows,
+    );
+    expect(after.selected).toEqual({ s1: { ignoreAge: true, keepFiles: true } });
+  });
+});
+
+describe('reducer: interrupt and back', () => {
+  it('treats Ctrl-C like escape outside a clean', () => {
+    const { at, act } = on(items, 'item:n1');
+    expect(act({ type: 'interrupt' }).screen).toEqual({ name: 'exit' });
+    const menu: UiState = { ...at, screen: { name: 'menu', id: 'n1' } };
+    expect(reducer(menu, { type: 'interrupt' }, []).screen).toEqual({ name: 'main' });
+    const progress: UiState = { ...at, screen: { name: 'progress' } };
+    expect(reducer(progress, { type: 'interrupt' }, [])).toBe(progress);
+  });
+
+  it('escape on a confirmation returns to the screen it came from', () => {
+    const { at } = on(items, 'item:n1');
+    const confirm: UiState = {
+      ...at,
+      screen: { name: 'confirm', id: 'r1', back: { name: 'preview' } },
+    };
+    expect(reducer(confirm, { type: 'escape' }, []).screen).toEqual({ name: 'preview' });
+  });
+
+  it('selects with the age ignored only items whose blockers allow it', () => {
+    const stale = { ...item('d1', 'decide'), blockers: items[2]?.blockers };
+    const { act } = on([stale], 'item:d1');
+    expect(act({ type: 'space' }).selected).toEqual({ d1: { ignoreAge: true } });
   });
 });

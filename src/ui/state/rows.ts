@@ -2,7 +2,7 @@ import type { Group, Item } from '../../core/types.js';
 import type { UiState } from './reducer.js';
 
 export type Row =
-  | { kind: 'group'; group: Group; bytes: number; count: number; folded: boolean; ids: string[] }
+  | { kind: 'group'; group: Group; bytes: number; count: number; folded: boolean; items: Item[] }
   | { kind: 'item'; item: Item }
   | { kind: 'small'; group: Group; count: number; bytes: number; folded: boolean }
   | { kind: 'command'; command: 'clean' | 'show-skipped' | 'check-all' };
@@ -29,7 +29,7 @@ export function buildRows(
       bytes: total(members),
       count: members.length,
       folded,
-      ids: members.map((i) => i.id),
+      items: members,
     });
     if (folded) continue;
     for (const item of members) if (!isSmall(item)) rows.push({ kind: 'item', item });

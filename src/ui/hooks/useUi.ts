@@ -17,8 +17,7 @@ export function useUi(items: Item[], skipped: number, onCheckAll: () => void) {
   const { exit } = useApp();
 
   useEffect(() => {
-    const ids = items.map((i) => i.id);
-    setState((s) => reducer(s, { type: 'itemsChanged', ids, next: rows }, shown.current));
+    setState((s) => reducer(s, { type: 'itemsChanged', items, next: rows }, shown.current));
     // rows follow items here; folding alone must not re-anchor the cursor
   }, [items]);
 

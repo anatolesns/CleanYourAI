@@ -29,7 +29,11 @@ async function setup() {
   const home = await makeHome();
   cleanups.push(home.cleanup);
   const pending: Array<() => void> = [];
+  const gate: { holdList: boolean; held: Array<() => void> } = { holdList: false, held: [] };
   const runner: Runner = async (cmd, args, opts) => {
+    if (gate.holdList && cmd === 'git' && args[0] === 'worktree' && args[1] === 'list') {
+      await new Promise<void>((resolve) => gate.held.push(resolve));
+    }
     if (cmd === 'gh' || cmd === 'glab') {
       return { code: 0, stdout: '[]', stderr: '', timedOut: false, missing: false };
     }
@@ -48,7 +52,7 @@ async function setup() {
   const session = join(ctx.paths.projectsDir, '-main');
   await mkdir(session, { recursive: true });
   await writeFile(join(session, 's.jsonl'), `${JSON.stringify({ cwd: repo.main })}\n`);
-  return { ctx, pending };
+  return { ctx, pending, gate };
 }
 
 let latest: Scan | null = null;
@@ -139,5 +143,32 @@ describe('useScan', () => {
     await new Promise((r) => setTimeout(r, 1000));
     expect(frame()).toContain('"ids":["first","second"]');
     expect(frame()).toContain('"progress":null');
+  });
+
+  it('keeps a single-item check over an older whole scan', async () => {
+    const { ctx, pending, gate } = await setup();
+    const first = await aged(ctx, 'first');
+    await aged(ctx, 'second');
+    const { frame } = mount(ctx);
+    await until(() => pending.length === 1, 'the online fetch');
+    pending[0]?.();
+    await until(() => frame().includes('"progress":null'), 'the online scan');
+    const id = latest?.items.find((i) => i.path === first)?.id ?? '';
+
+    gate.holdList = true;
+    latest?.refresh();
+    await until(() => pending.length === 2, 'the whole refresh');
+    pending[1]?.();
+    await until(() => gate.held.length === 1, 'the whole scan past detection');
+    gate.holdList = false;
+    await new Promise((r) => setTimeout(r, 200));
+
+    await rm(first, { recursive: true });
+    latest?.refresh(id);
+    await until(() => frame().includes('"ids":["second"]'), 'the single check');
+    gate.held[0]?.();
+    await until(() => frame().includes('"progress":null'), 'the whole scan end');
+    await new Promise((r) => setTimeout(r, 300));
+    expect(frame()).toContain('"ids":["second"]');
   });
 });

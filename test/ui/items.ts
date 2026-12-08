@@ -11,6 +11,9 @@ export function item(id: string, group: Group, sizeBytes = 5_000_000): Item {
     verdict: group === 'now' ? 'safe' : group === 'keep' ? 'keep' : 'check',
     evidence: [],
     group,
-    blockers: [],
+    blockers:
+      group === 'soon'
+        ? [{ check: 'idle', status: 'fail', text: 'used 5 d ago', remedies: ['ignore-age'] }]
+        : [],
   };
 }
