@@ -218,6 +218,51 @@ describe('clean', () => {
     expect(await exists(wt)).toBe(false);
   });
 
+  it('keeps a pushed branch whose tip moved after the checks', async () => {
+    const { ctx, repo } = await setup();
+    const wt = await repo.addWorktree('pushed');
+    await git(wt, 'push', '-q', '-u', 'origin', 'pushed');
+    const plan = await planClean(ctx, 'all-safe', { offline: true });
+    const racing: Runner = async (cmd, args, opts) => {
+      if (cmd === 'git' && args.includes('remove')) {
+        await commit(wt, 'late work');
+      }
+      return run(cmd, args, opts);
+    };
+    const res = await executeClean({ ...ctx, run: racing }, plan, yes);
+    expect(res.done).toHaveLength(1);
+    expect(await hasRef(repo.main, 'refs/heads/pushed')).toBe(true);
+    const entry = (await readJournal(ctx.paths)).find((e) => e.action === 'remove-worktree');
+    expect(entry?.worktree?.branchDeleted).toBe(false);
+  });
+
+  it('a journal write failure after a quarantine is done with a warning', async () => {
+    const { ctx } = await setup();
+    const aged = join(ctx.paths.claudeDir, 'debug', 'old');
+    await mkdir(aged, { recursive: true });
+    const plan = await planClean(ctx, 'all-safe', { offline: true });
+    await mkdir(join(ctx.paths.dataDir, 'journal.jsonl'), { recursive: true });
+    const res = await executeClean(ctx, plan, yes);
+    const id = plan.steps[0]?.item.id ?? '';
+    expect(res.done).toEqual([id]);
+    expect(res.aborted).toEqual([]);
+    expect(res.warnings).toEqual([
+      { id, reason: expect.stringMatching(/^quarantined, but the journal could not be written/) },
+    ]);
+    expect(await exists(aged)).toBe(false);
+  });
+
+  it('a journal write failure after an archive is done with a warning', async () => {
+    const { ctx } = await setup();
+    const dir = await session(ctx, '-gone', '/nonexistent/gone');
+    const plan = await planClean(ctx, 'all-safe', { offline: true });
+    await mkdir(join(ctx.paths.dataDir, 'journal.jsonl'), { recursive: true });
+    const res = await executeClean(ctx, plan, yes);
+    expect(res.aborted).toEqual([]);
+    expect(res.warnings[0]?.reason).toMatch(/^archived, but the journal could not be written/);
+    expect(await exists(dir)).toBe(false);
+  });
+
   it('keeps the branch of an unpushed, unmerged worktree', async () => {
     const { ctx, repo } = await setup();
     const wt = await repo.addWorktree('local');

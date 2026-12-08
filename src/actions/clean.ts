@@ -266,7 +266,9 @@ async function removeWorktree(ctx: Ctx, step: CleanStep, item: Item): Promise<st
   let branchDeleted = false;
   // Only a branch whose tip is on a remote: a merged PR alone may miss later commits
   if (repo !== null && wt.branch !== null && step.deleteBranch && facts.onRemote) {
-    branchDeleted = (await git(ctx.run, repo, 'branch', '-D', '--', wt.branch)).code === 0;
+    // Fails safely when the tip is no longer the checked HEAD
+    const ref = `refs/heads/${wt.branch}`;
+    branchDeleted = (await git(ctx.run, repo, 'update-ref', '-d', ref, wt.head)).code === 0;
   }
   const restoreInfo = { ...wt, branchDeleted, rescueBranch: facts.rescueBranch };
   try {
@@ -285,13 +287,15 @@ async function removeWorktree(ctx: Ctx, step: CleanStep, item: Item): Promise<st
 
 async function execute(ctx: Ctx, step: CleanStep, item: Item): Promise<string | null> {
   if (step.action === 'remove-worktree') return removeWorktree(ctx, step, item);
-  if (step.action === 'archive-sessions') await mergeAndArchive(ctx, item, null);
+  const archive = step.action === 'archive-sessions';
+  if (archive) await mergeAndArchive(ctx, item, null);
   else await quarantine(ctx.paths, item, ctx.now(), ctx.settings.quarantineDays);
-  await appendJournal(
-    ctx.paths,
-    entry(ctx, item, step.action === 'archive-sessions' ? 'archive' : 'quarantine'),
-  );
-  return null;
+  try {
+    await appendJournal(ctx.paths, entry(ctx, item, archive ? 'archive' : 'quarantine'));
+    return null;
+  } catch (err) {
+    return `${archive ? 'archived' : 'quarantined'}, but the journal could not be written (${message(err)})`;
+  }
 }
 
 export async function executeClean(
