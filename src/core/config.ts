@@ -32,32 +32,47 @@ function isDays(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
+function isErrnoException(err: unknown): err is NodeJS.ErrnoException {
+  return err instanceof Error && 'code' in err;
+}
+
 export async function loadSettings(paths: Paths): Promise<Settings> {
   let text: string;
   try {
     text = await readFile(paths.configFile, 'utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { ...DEFAULT_SETTINGS };
+    if (isErrnoException(err) && err.code === 'ENOENT') return structuredClone(DEFAULT_SETTINGS);
     throw err;
   }
   let raw: Record<string, unknown>;
   try {
     raw = parse(text);
   } catch (err) {
-    throw new Error(`Invalid config ${paths.configFile}: ${(err as Error).message}`, {
-      cause: err,
-    });
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`Invalid config ${paths.configFile}: ${reason}`, { cause: err });
   }
-  const result: Settings = { ...DEFAULT_SETTINGS };
-  for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
+  const result = structuredClone(DEFAULT_SETTINGS);
+  for (const key of ['sources', 'rebuildable'] as const) {
     if (!(key in raw)) continue;
     const value = raw[key];
-    const list = key === 'sources' || key === 'rebuildable';
-    if (list ? !isStringList(value) : !isDays(value)) {
-      const expected = list ? 'a list of strings' : 'a non-negative number';
-      throw new Error(`Invalid config ${paths.configFile}: "${key}" must be ${expected}`);
+    if (!isStringList(value)) {
+      throw new Error(`Invalid config ${paths.configFile}: "${key}" must be a list of strings`);
     }
-    Object.assign(result, { [key]: value });
+    result[key] = value;
+  }
+  for (const key of [
+    'worktreeDays',
+    'agedDays',
+    'quarantineDays',
+    'archiveDays',
+    'skipDays',
+  ] as const) {
+    if (!(key in raw)) continue;
+    const value = raw[key];
+    if (!isDays(value)) {
+      throw new Error(`Invalid config ${paths.configFile}: "${key}" must be a non-negative number`);
+    }
+    result[key] = value;
   }
   return result;
 }

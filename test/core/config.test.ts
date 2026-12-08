@@ -37,4 +37,12 @@ describe('settings', () => {
     await writeFile(home.paths.configFile, 'sources = [1]\n');
     await expect(loadSettings(home.paths)).rejects.toThrow(/sources/);
   });
+
+  it('does not share arrays with DEFAULT_SETTINGS', async () => {
+    const loaded = await loadSettings(home.paths);
+    loaded.sources.push('/x');
+    loaded.rebuildable.push('y');
+    expect(DEFAULT_SETTINGS.sources).toEqual([]);
+    expect(DEFAULT_SETTINGS.rebuildable).not.toContain('y');
+  });
 });

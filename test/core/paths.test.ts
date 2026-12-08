@@ -24,4 +24,9 @@ describe('resolvePaths', () => {
     expect(p.dataDir).toBe('/d/cleanyourai');
     expect(p.tmpRoots).toEqual(['/tmp']);
   });
+
+  it('throws when HOME is unset or empty', () => {
+    expect(() => resolvePaths({}, 1000)).toThrow(/HOME/);
+    expect(() => resolvePaths({ HOME: '' }, 1000)).toThrow(/HOME/);
+  });
 });
