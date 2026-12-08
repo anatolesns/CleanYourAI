@@ -1,6 +1,6 @@
-import type { CleanPlan, CleanStep } from '../actions/clean.js';
+import type { CleanPlan, CleanStep } from '../actions/clean/index.js';
 import type { Item } from '../core/types.js';
-import type { ScanResult } from '../scan.js';
+import type { ScanResult } from '../scan/index.js';
 
 const UNITS = ['B', 'kB', 'MB', 'GB', 'TB'];
 

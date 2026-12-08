@@ -1,13 +1,13 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { executeClean, planClean } from '../../src/actions/clean.js';
+import { executeClean, planClean } from '../../src/actions/clean/index.js';
 import { restore } from '../../src/actions/restore.js';
 import { DEFAULT_SETTINGS } from '../../src/core/config.js';
 import { run } from '../../src/core/exec.js';
 import type { Ctx, Runner } from '../../src/core/types.js';
 import { appendJournal, latestFor } from '../../src/state/journal.js';
-import { scan } from '../../src/scan.js';
+import { scan } from '../../src/scan/index.js';
 import { git, makeHome, makeRepo } from '../helpers/fixtures.js';
 
 const cleanups: Array<() => Promise<void>> = [];

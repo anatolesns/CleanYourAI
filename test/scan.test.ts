@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../src/core/config.js';
 import { run } from '../src/core/exec.js';
 import type { Ctx, Runner } from '../src/core/types.js';
-import { scan, scanOne } from '../src/scan.js';
+import { scan, scanOne } from '../src/scan/index.js';
 import { archiveSessions } from '../src/state/archive.js';
 import { addSkip } from '../src/state/skips.js';
 import { git, makeHome, makeRepo } from './helpers/fixtures.js';

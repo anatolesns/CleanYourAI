@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
-import { main, type Io } from '../src/cli.js';
+import { main, type Io } from '../src/cli/main.js';
 import { run } from '../src/core/exec.js';
 import { createInterrupt } from '../src/core/interrupt.js';
 import type { Runner } from '../src/core/types.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CleanPlan, CleanStep } from '../../src/actions/clean.js';
+import type { CleanPlan, CleanStep } from '../../src/actions/clean/index.js';
 import type { Item } from '../../src/core/types.js';
 import {
   formatAge,
@@ -8,7 +8,7 @@ import {
   renderPlan,
   renderScan,
 } from '../../src/output/text.js';
-import type { ScanResult } from '../../src/scan.js';
+import type { ScanResult } from '../../src/scan/index.js';
 
 const NOW = new Date('2030-01-10T00:00:00Z');
 

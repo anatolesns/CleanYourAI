@@ -1,0 +1,66 @@
+import type { Command } from 'commander';
+import { executeClean, planClean } from '../../actions/clean/index.js';
+import { formatBytes, renderPlan } from '../../output/text.js';
+import { createPrompter } from '../../prompt.js';
+import { NO_TTY, type Cli } from '../context.js';
+
+export function registerClean(program: Command, cli: Cli): void {
+  const { io, out, err, json, begin, interrupt } = cli;
+
+  program
+    .command('clean')
+    .argument('[id...]')
+    .description('Preview, confirm and clean items')
+    .option('--all-safe', 'clean every item judged safe')
+    .option('--dry-run', 'show the preview and stop')
+    .option('--offline', 'do not fetch or query forges')
+    .option('--json', 'print the plan as JSON (with --dry-run)')
+    .action(
+      async (
+        ids: string[],
+        o: { allSafe?: boolean; dryRun?: boolean; offline?: boolean; json?: boolean },
+      ) => {
+        const dry = o.dryRun === true;
+        if (!dry && !io.isTTY) {
+          err(NO_TTY);
+          cli.code = 2;
+          return;
+        }
+        if (o.allSafe !== true && ids.length === 0) throw new Error('give item ids or --all-safe');
+        if (o.json === true && !dry) throw new Error('--json needs --dry-run');
+        const ctx = await begin(dry);
+        const plan = await planClean(ctx, o.allSafe === true ? 'all-safe' : ids, {
+          offline: o.offline === true,
+        });
+        if (o.json === true) json(plan);
+        else out(renderPlan(plan));
+        if (plan.steps.length === 0) {
+          cli.code = plan.refused.length > 0 ? 1 : 0;
+          return;
+        }
+        if (dry) return;
+        const prompter = createPrompter(io.stdin, io.stdout, interrupt);
+        try {
+          if (!(await prompter.confirm('Proceed? [y/N] '))) {
+            out('Nothing was changed.');
+            return;
+          }
+          const res = await executeClean(
+            ctx,
+            plan,
+            (s) => prompter.confirm(`Delete ${s.item.path} anyway? [y/N] `),
+            interrupt,
+          );
+          out(
+            `Done: ${res.done.length} item(s), freed ${formatBytes(res.freedBytes)}, moved to quarantine ${formatBytes(res.quarantinedBytes)}`,
+          );
+          for (const a of res.aborted) out(`Aborted ${a.id}: ${a.reason}`);
+          for (const w of res.warnings) out(`Warning ${w.id}: ${w.reason}`);
+          if (interrupt.requested()) cli.code = 130;
+          else if (res.aborted.length > 0) cli.code = 1;
+        } finally {
+          prompter.close();
+        }
+      },
+    );
+}
