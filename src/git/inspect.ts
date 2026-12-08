@@ -29,14 +29,12 @@ function parseStatus(raw: string): { dirtyCount: number; ignored: string[] } {
   const entries = raw.split('\0').filter((e) => e !== '');
   let dirtyCount = 0;
   const ignored: string[] = [];
-  for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i] ?? '';
+  for (const entry of entries) {
     if (entry.startsWith('!! ')) {
       ignored.push(entry.slice(3));
       continue;
     }
     dirtyCount++;
-    if (entry[0] === 'R' || entry[0] === 'C' || entry[1] === 'R' || entry[1] === 'C') i++;
   }
   return { dirtyCount, ignored };
 }
@@ -66,7 +64,14 @@ export async function inspectWorktree(
   const [common, head, status, stash, remotes, tracked] = await Promise.all([
     git('rev-parse', '--path-format=absolute', '--git-common-dir'),
     git('rev-parse', 'HEAD'),
-    git('status', '--porcelain', '-z', '--ignored=matching'),
+    git(
+      'status',
+      '--porcelain',
+      '-z',
+      '--untracked-files=normal',
+      '--no-renames',
+      '--ignored=matching',
+    ),
     git('stash', 'list', '--format=%gs'),
     git('branch', '-r', '--contains', 'HEAD'),
     git('ls-files', '-z'),

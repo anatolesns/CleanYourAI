@@ -67,6 +67,14 @@ describe('inspectWorktree', () => {
     expect(s?.stashCount).toBe(1);
   });
 
+  it('counts untracked files even with status.showUntrackedFiles=no', async () => {
+    const wt = await repo.addWorktree('cfg');
+    await git(wt, 'config', 'status.showUntrackedFiles', 'no');
+    await writeFile(join(wt, 'new.txt'), 'n\n');
+    const s = await inspectWorktree(run, wt, []);
+    expect(s?.dirtyCount).toBe(1);
+  });
+
   it('separates rebuildable from handmade ignored files', async () => {
     const wt = await repo.addWorktree('ig');
     await writeFile(join(wt, '.gitignore'), 'node_modules\n.env\n');

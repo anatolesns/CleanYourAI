@@ -4,7 +4,11 @@ import type { Runner } from './types.js';
 export const GIT_ENV: NodeJS.ProcessEnv = {
   GIT_TERMINAL_PROMPT: '0',
   GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
+  GIT_OPTIONAL_LOCKS: '0',
 };
+
+const hasCode = (e: unknown, code: string): boolean =>
+  typeof e === 'object' && e !== null && 'code' in e && e.code === code;
 
 const MAX_BUFFER = 64 * 1024 * 1024;
 
@@ -24,8 +28,8 @@ export const run: Runner = (cmd, args, opts = {}) =>
     const killGroup = (): void => {
       try {
         if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e;
+      } catch {
+        // group already gone or not signalable
       }
     };
     const collect =
@@ -47,9 +51,9 @@ export const run: Runner = (cmd, args, opts = {}) =>
       killGroup();
     }, opts.timeoutMs ?? 30_000);
     const text = (b: Buffer[]): string => Buffer.concat(b).toString('utf8');
-    child.on('error', (e: NodeJS.ErrnoException) => {
+    child.on('error', (e) => {
       clearTimeout(timer);
-      resolve({ code: null, stdout: '', stderr: '', timedOut, missing: e.code === 'ENOENT' });
+      resolve({ code: null, stdout: '', stderr: '', timedOut, missing: hasCode(e, 'ENOENT') });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
