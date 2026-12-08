@@ -99,19 +99,32 @@ describe('inspectWorktree', () => {
     expect(s?.handmadeIgnored).toEqual(['.env']);
   });
 
-  it('files under a folder whose own .gitignore is `*` are rebuildable (Husky v9)', async () => {
+  it('known generated folders are rebuildable by path prefix (Husky v9 `.husky/_`)', async () => {
     const wt = await repo.addWorktree('husky');
     await mkdir(join(wt, '.husky', '_'), { recursive: true });
     await writeFile(join(wt, '.husky', '_', '.gitignore'), '*');
     await writeFile(join(wt, '.husky', '_', 'h'), '#!/bin/sh');
-    await mkdir(join(wt, 'gen', 'deep'), { recursive: true });
-    await writeFile(join(wt, 'gen', '.gitignore'), '# generated\n\n*  \n');
-    await writeFile(join(wt, 'gen', 'deep', 'x'), 'x');
+    await mkdir(join(wt, 'pkg', '.pytest_cache'), { recursive: true });
+    await writeFile(join(wt, 'pkg', '.pytest_cache', '.gitignore'), '*');
+    await writeFile(join(wt, 'pkg', '.pytest_cache', 'v'), 'x');
     await mkdir(join(wt, 'logs'));
     await writeFile(join(wt, 'logs', '.gitignore'), '*.log\n');
     await writeFile(join(wt, 'logs', 'a.log'), 'a');
-    const s = await inspectWorktree(run, wt, []);
+    const s = await inspectWorktree(run, wt, DEFAULT_SETTINGS.rebuildable);
     expect(s.handmadeIgnored).toEqual(['logs/a.log']);
+  });
+
+  it('a hand-made folder whose own .gitignore is `*` keeps its files as hand-made', async () => {
+    const wt = await repo.addWorktree('notes');
+    await mkdir(join(wt, 'notes'));
+    await writeFile(join(wt, 'notes', '.gitignore'), '*');
+    await writeFile(join(wt, 'notes', 'todo.md'), 'mine');
+    await mkdir(join(wt, '_'));
+    await writeFile(join(wt, '_', '.gitignore'), '*');
+    await writeFile(join(wt, '_', 'scratch'), 'mine');
+    const s = await inspectWorktree(run, wt, DEFAULT_SETTINGS.rebuildable);
+    expect(s.handmadeIgnored).toEqual(expect.arrayContaining([expect.stringMatching(/^notes\//)]));
+    expect(s.handmadeIgnored).toEqual(expect.arrayContaining([expect.stringMatching(/^_\//)]));
   });
 
   it('is gone only when the main repo was deleted', async () => {

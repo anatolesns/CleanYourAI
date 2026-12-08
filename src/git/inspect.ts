@@ -63,37 +63,13 @@ async function repoGone(path: string): Promise<boolean> {
   return common !== '' && !(await exists(resolve(dir, common)));
 }
 
-// A folder whose own .gitignore is just `*` holds generated files (Husky v9 `.husky/_/`)
-async function selfIgnoring(path: string, ignored: string[]): Promise<Set<string>> {
-  const verdicts = new Map<string, Promise<boolean>>();
-  const ignoresAll = (dir: string): Promise<boolean> => {
-    let v = verdicts.get(dir);
-    if (v === undefined) {
-      v = readFile(join(path, dir, '.gitignore'), 'utf8').then(
-        (text) => {
-          const rules = text
-            .split('\n')
-            .map((l) => l.trim())
-            .filter((l) => l !== '' && !l.startsWith('#'));
-          return rules.length === 1 && rules[0] === '*';
-        },
-        () => false,
-      );
-      verdicts.set(dir, v);
-    }
-    return v;
-  };
-  const found = new Set<string>();
-  for (const entry of ignored) {
-    const trimmed = entry.replace(/\/+$/, '');
-    for (let d = entry.endsWith('/') ? trimmed : dirname(trimmed); d !== '.'; d = dirname(d)) {
-      if (await ignoresAll(d)) {
-        found.add(entry);
-        break;
-      }
-    }
-  }
-  return found;
+// A rule is a run of path segments (`node_modules`, `.husky/_`) found anywhere in the path
+function isRebuildable(path: string, rebuildable: string[]): boolean {
+  const segs = path.split('/').filter((s) => s !== '');
+  return rebuildable.some((rule) => {
+    const parts = rule.split('/').filter((s) => s !== '');
+    return segs.some((_, i) => parts.length > 0 && parts.every((p, j) => segs[i + j] === p));
+  });
 }
 
 const failure = (r: RunResult): string =>
@@ -140,7 +116,6 @@ export async function inspectWorktree(
       : [`On ${branch}:`, `WIP on ${branch}:`];
   const { dirtyCount, ignored } = parseStatus(status.stdout);
   const mainRepo = dirname(resolve(path, common.stdout.trim()));
-  const generated = await selfIgnoring(path, ignored);
 
   const state: GitState = {
     mainRepoPath: (await exists(mainRepo)) ? mainRepo : null,
@@ -153,10 +128,7 @@ export async function inspectWorktree(
     remoteBranchesContainingHead: lines(remotes.stdout)
       .map((l) => l.trim())
       .filter((l) => !l.includes(' -> ')),
-    handmadeIgnored: ignored.filter(
-      (p) =>
-        !generated.has(p) && !p.split('/').some((seg) => seg !== '' && rebuildable.includes(seg)),
-    ),
+    handmadeIgnored: ignored.filter((p) => !isRebuildable(p, rebuildable)),
     lastCommitAt:
       logRes.code === 0 && logRes.stdout.trim() !== ''
         ? new Date(Number(logRes.stdout.trim()) * 1000)
