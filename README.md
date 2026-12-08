@@ -47,23 +47,23 @@ Keys: up/down move, left/right fold and unfold a group (and switch between butto
 Items are put in groups:
 
 - Safe now: verdict `safe`.
-- Safe in N days: `check` where the only open point is that the item was used too recently; N is the days left before the idle threshold.
+- Safe soon (from N d): `check` where the only open point is that the item was used too recently; N is the days left before the idle threshold for the soonest item of the group (each item shows its own count).
 - Your call: `check` where every open point can be settled by you: used too recently, hand-made ignored files, merge request state unknown, or git trees to review.
-- Real risk: any other `check` (for example uncommitted changes, a stash, a lock, an open merge request, a commit on no remote, or a process using it). Selected one by one only.
-- Keep: verdict `keep`, never selectable.
+- Real risk: any other `check`: a commit on no remote, an origin repository that is gone or cannot be inspected, an unknown last use, an unknown working directory, or any other failed check not listed above. Selected one by one only.
+- Keep: verdict `keep` (for example uncommitted changes, a stash, a lock, an open merge request, or a process using it), never selectable.
 
-An item moves between groups when its facts change: time passes, you check online, you keep its hand-made files, or you mark a folder as rebuildable. Items under 1 MB are collapsed into one line per group. Skipped items are hidden behind a "Show N skipped items" line. Group selection is available for Safe now and Safe in N days only.
+An item moves between groups when its facts change: time passes, you check online, you keep its hand-made files, or you mark a folder as rebuildable. Items under 1 MB are collapsed into one line per group. Skipped items are hidden behind a "Show N skipped items" line. Group selection is available for Safe now and Safe soon only.
 
 Enter on an item opens its action menu. Entries depend on what blocks the item:
 
 - Keep these files and select: copy the hand-made ignored files to quarantine before the worktree is removed (same as `--keep-files`).
 - Delete anyway and select: ignore the idle age for that item and that clean (same as `--ignore-age`).
-- Check online: query the forge for the merge request state.
+- Check online: fetch the item's repository and query the forge for the merge request state (`cya show <id>` does the same unless `--offline`).
 - Mark `<folder>` as rebuildable: add a folder name to the rebuildable patterns.
 - Show push command: displayed, never run.
 - Show processes: the name and PID of what uses the item.
 
-Cleaning: the preview opens on Cancel; you must press right, then Enter, to delete. Each item that needs a confirmation asks it with No as the default. Esc or Ctrl-C (or SIGINT/SIGTERM) during a clean lets the current step finish and stops before the next one; a second one forces the stop. After a SIGINT or SIGTERM stop, `cya` exits with code 130 or 143.
+Cleaning: the preview opens on Cancel; you must press right, then Enter, to delete. Each item that needs a confirmation asks it with No as the default. Esc or Ctrl-C during a clean lets the current step finish and stops before the next one, then shows what remains; a second one forces the stop and exits with code 130. A SIGINT, SIGTERM or SIGHUP sent to the process does the same for the current step, then `cya` exits with code 130, 143 or 129. In the CLI, an interrupted `cya clean` finishes the current item, prints its summary and exits with code 130 (143 for SIGTERM, 129 for SIGHUP).
 
 ## Blockers and remedies
 
