@@ -4,6 +4,12 @@ const HOUR_MS = 3600 * 1000;
 
 export const GIT_TEMP_HOURS = 1;
 
+// `5h` under a day or when hours are asked, `3 d` beyond
+export function formatElapsed(ms: number, unit: 'h' | 'd' = ms < 24 * HOUR_MS ? 'h' : 'd'): string {
+  const hours = Math.max(0, Math.floor(ms / HOUR_MS));
+  return unit === 'h' ? `${hours}h` : `${Math.floor(hours / 24)} d`;
+}
+
 export function idleEvidence(lastUsed: Date | null, thresholdHours: number, now: Date): Evidence {
   const label = thresholdHours % 24 === 0 ? `${thresholdHours / 24}d` : `${thresholdHours}h`;
   if (lastUsed === null) {

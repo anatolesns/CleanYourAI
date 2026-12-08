@@ -1,6 +1,7 @@
 import type { CleanPlan, CleanStep } from '../actions/clean/index.js';
 import type { Item } from '../core/types.js';
 import type { ScanResult } from '../scan/index.js';
+import { formatElapsed } from '../verdict/aged.js';
 import { pushCommand } from '../verdict/push.js';
 
 const UNITS = ['B', 'kB', 'MB', 'GB', 'TB'];
@@ -77,12 +78,6 @@ export function renderScan(r: ScanResult, opts: { offline?: boolean } = {}): str
   return lines.join('\n');
 }
 
-function ignoredAge(i: Item, now: Date): string {
-  if (i.lastUsed === null) return 'age ignored';
-  const hours = Math.max(0, Math.floor((now.getTime() - Date.parse(i.lastUsed)) / 3_600_000));
-  return `age ignored (used ${hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} d`} ago)`;
-}
-
 function renderStep(s: CleanStep, now: Date): string[] {
   const { item } = s;
   const lines = [
@@ -90,7 +85,11 @@ function renderStep(s: CleanStep, now: Date): string[] {
     `  path: ${item.path}`,
   ];
   if (s.needsItemConfirm) lines.push('  needs your confirmation for this item');
-  if (s.ignoreAge) lines.push(`  ${ignoredAge(item, now)}`);
+  // An ignored age is a known one: the plan refuses to ignore an unknown last use
+  if (s.ignoreAge && item.lastUsed !== null) {
+    const ms = now.getTime() - Date.parse(item.lastUsed);
+    lines.push(`  age ignored (used ${formatElapsed(ms)} ago)`);
+  }
   if (s.notRestored !== null)
     lines.push(`  WARNING: restore will not bring back: ${s.notRestored}`);
   else if (!s.restorable) lines.push('  WARNING: this item cannot be restored once removed');

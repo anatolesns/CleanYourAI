@@ -646,6 +646,45 @@ describe('clean with ignoreAge', () => {
     expect(await hasRef(repo.main, 'refs/heads/recent')).toBe(true);
   });
 
+  it('a new hand-made ignored file keeps the item check but still aborts the step', async () => {
+    const { ctx, wt, id } = await recentWorktree();
+    await writeFile(join(wt, '.gitignore'), '.env*\n');
+    await commit(wt, 'ignore env');
+    await git(wt, 'push', '-q');
+    const plan = await planClean(ctx, [id], {
+      offline: true,
+      options: { [id]: { ignoreAge: true } },
+    });
+    expect(plan.steps[0]).toMatchObject({ item: { verdict: 'check' }, ignoreAge: true });
+    await writeFile(join(wt, '.env'), 'SECRET=1');
+    const res = await executeClean(ctx, plan, yes);
+    expect(res.aborted).toEqual([
+      { id, reason: expect.stringMatching(/^changed since the preview: ignored files: \.env;/) },
+    ]);
+    expect(await exists(join(wt, '.env'))).toBe(true);
+  });
+
+  it('aborts when an ignored age becomes unknown before the re-check', async () => {
+    const { ctx, repo } = await setup();
+    const wt = await repo.addWorktree('session-only');
+    await git(wt, 'rm', '-q', 'README.md');
+    await git(wt, 'commit', '-q', '-m', 'empty');
+    await git(wt, 'push', '-q', '-u', 'origin', 'session-only');
+    const sess = await session(ctx, '-session-only', wt);
+    const twoDays = new Date(NOW.getTime() - 2 * DAY);
+    await utimes(join(sess, 's.jsonl'), twoDays, twoDays);
+    const id = await idOf(ctx, wt);
+    const plan = await planClean(ctx, [id], {
+      offline: true,
+      options: { [id]: { ignoreAge: true } },
+    });
+    expect(plan.steps[0]).toMatchObject({ ignoreAge: true });
+    await rm(sess, { recursive: true });
+    const res = await executeClean(ctx, plan, yes);
+    expect(res.aborted).toEqual([{ id, reason: expect.stringContaining('last use unknown') }]);
+    expect(await exists(wt)).toBe(true);
+  });
+
   it('refuses to ignore an unknown last use', async () => {
     const { ctx, repo } = await setup();
     const wt = await repo.addWorktree('bare-tree');

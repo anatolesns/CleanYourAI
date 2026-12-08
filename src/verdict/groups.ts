@@ -1,8 +1,7 @@
 import type { Blocker, Evidence, Group, Item, Settings } from '../core/types.js';
-import { GIT_TEMP_HOURS } from './aged.js';
+import { GIT_TEMP_HOURS, formatElapsed } from './aged.js';
 
 const DAY_MS = 24 * 3600 * 1000;
-const HOUR_MS = 3600 * 1000;
 
 function idleBlocker(item: Item, e: Evidence, settings: Settings, now: Date): Blocker {
   if (e.status === 'unknown' || item.lastUsed === null) {
@@ -10,11 +9,10 @@ function idleBlocker(item: Item, e: Evidence, settings: Settings, now: Date): Bl
   }
   const ageMs = now.getTime() - new Date(item.lastUsed).getTime();
   if (item.kind === 'git-temp') {
-    const h = Math.max(0, Math.floor(ageMs / HOUR_MS));
     return {
       check: 'idle',
       status: 'fail',
-      text: `used ${h}h ago (threshold ${GIT_TEMP_HOURS}h)`,
+      text: `used ${formatElapsed(ageMs, 'h')} ago (threshold ${GIT_TEMP_HOURS}h)`,
       remedies: ['ignore-age'],
     };
   }
@@ -22,7 +20,7 @@ function idleBlocker(item: Item, e: Evidence, settings: Settings, now: Date): Bl
   return {
     check: 'idle',
     status: 'fail',
-    text: `used ${Math.max(0, Math.floor(ageMs / DAY_MS))} d ago (threshold ${days} d)`,
+    text: `used ${formatElapsed(ageMs)} ago (threshold ${days} d)`,
     remedies: ['ignore-age'],
     daysLeft: Math.max(1, Math.ceil((days * DAY_MS - ageMs) / DAY_MS)),
   };

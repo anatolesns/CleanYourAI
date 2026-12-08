@@ -151,7 +151,7 @@ describe('renderPlan', () => {
     const used = (lastUsed: string) =>
       renderPlan(plan([step({ ignoreAge: true, item: item({ lastUsed }) })]), now);
     expect(used('2030-01-01T00:00:00Z')).toContain('age ignored (used 5 d ago)');
-    expect(used('2030-01-05T21:00:00Z')).toContain('age ignored (used 3 h ago)');
+    expect(used('2030-01-05T21:00:00Z')).toContain('age ignored (used 3h ago)');
     expect(renderPlan(plan([step()]), now)).not.toContain('age ignored');
   });
 

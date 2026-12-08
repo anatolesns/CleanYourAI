@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agedVerdict, formatUsers, inUseEvidence } from '../../src/verdict/aged.js';
+import { agedVerdict, formatElapsed, formatUsers, inUseEvidence } from '../../src/verdict/aged.js';
 
 const now = new Date('2026-12-08T12:00:00Z');
 const ago = (ms: number): Date => new Date(now.getTime() - ms);
@@ -59,5 +59,15 @@ describe('formatUsers', () => {
     expect(formatUsers([p(5), p(1), p(4), p(3), p(2)])).toBe(
       'n (pid 1), n (pid 2), n (pid 3), +2 more',
     );
+  });
+});
+
+describe('formatElapsed', () => {
+  it('shows hours under a day, days beyond, hours when asked', () => {
+    expect(formatElapsed(3 * HOUR + 59 * 60_000)).toBe('3h');
+    expect(formatElapsed(DAY - 1)).toBe('23h');
+    expect(formatElapsed(5 * DAY + 3 * HOUR)).toBe('5 d');
+    expect(formatElapsed(2 * DAY, 'h')).toBe('48h');
+    expect(formatElapsed(-HOUR)).toBe('0h');
   });
 });
