@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import { processInterrupt, type Interrupt } from '../core/interrupt.js';
 import type { Ctx, Evidence, Item } from '../core/types.js';
 import { readSessionDirs, type SessionDir } from '../detect/claude-projects.js';
 import { git, gitOk } from '../git/cmd.js';
@@ -311,6 +312,7 @@ export async function executeClean(
   ctx: Ctx,
   plan: CleanPlan,
   confirmItem: (s: CleanStep) => Promise<boolean>,
+  interrupt: Interrupt = processInterrupt,
 ): Promise<{
   done: string[];
   aborted: { id: string; reason: string }[];
@@ -323,6 +325,10 @@ export async function executeClean(
   let freedBytes = 0;
   for (const step of plan.steps) {
     const id = step.item.id;
+    if (interrupt.requested()) {
+      aborted.push({ id, reason: 'interrupted' });
+      continue;
+    }
     try {
       if (step.needsItemConfirm && !(await confirmItem(step))) {
         aborted.push({ id, reason: 'not confirmed' });
@@ -334,7 +340,7 @@ export async function executeClean(
         aborted.push({ id, reason: reason ?? 'no longer exists' });
         continue;
       }
-      const warning = await execute(ctx, step, fresh);
+      const warning = await interrupt.critical(() => execute(ctx, step, fresh));
       if (warning !== null) warnings.push({ id, reason: warning });
       done.push(id);
       freedBytes += fresh.sizeBytes;

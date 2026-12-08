@@ -13,6 +13,27 @@ const hasCode = (e: unknown, code: string): boolean =>
 
 const MAX_BUFFER = 64 * 1024 * 1024;
 
+const killGroupOf = (pid: number): boolean => {
+  try {
+    process.kill(-pid, 'SIGKILL');
+    return true;
+  } catch {
+    // group already gone or not signalable
+    return false;
+  }
+};
+
+// Children run in their own process group: a terminal Ctrl-C does not reach them
+const groups = new Set<number>();
+export const liveGroups = {
+  get size(): number {
+    return groups.size;
+  },
+  killAll(): number {
+    return [...groups].filter(killGroupOf).length;
+  },
+};
+
 export const run: Runner = (cmd, args, opts = {}) =>
   new Promise((resolve) => {
     let timedOut = false;
@@ -26,12 +47,10 @@ export const run: Runner = (cmd, args, opts = {}) =>
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    const pid = child.pid;
+    if (pid !== undefined) groups.add(pid);
     const killGroup = (): void => {
-      try {
-        if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
-      } catch {
-        // group already gone or not signalable
-      }
+      if (pid !== undefined) killGroupOf(pid);
     };
     const collect =
       (into: Buffer[]) =>
@@ -54,10 +73,12 @@ export const run: Runner = (cmd, args, opts = {}) =>
     const text = (b: Buffer[]): string => Buffer.concat(b).toString('utf8');
     child.on('error', (e) => {
       clearTimeout(timer);
+      if (pid !== undefined) groups.delete(pid);
       resolve({ code: null, stdout: '', stderr: '', timedOut, missing: hasCode(e, 'ENOENT') });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      if (pid !== undefined) groups.delete(pid);
       resolve({
         code: overflow ? null : code,
         stdout: text(out),

@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { liveGroups, run } from '../../src/core/exec.js';
+import { createInterrupt } from '../../src/core/interrupt.js';
+
+function harness() {
+  const said: string[] = [];
+  const exits: number[] = [];
+  let kills = 0;
+  const interrupt = createInterrupt({
+    warn: (t) => said.push(t),
+    exit: (c) => exits.push(c),
+    kill: () => {
+      kills++;
+      return 1;
+    },
+  });
+  return { interrupt, said, exits, kills: () => kills };
+}
+
+describe('child process tracker', () => {
+  it('tracks live groups and kills them all', async () => {
+    const pending = run('sh', ['-c', 'sleep 30 & wait'], { timeoutMs: 60_000 });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(liveGroups.size).toBe(1);
+    const t0 = Date.now();
+    expect(liveGroups.killAll()).toBe(1);
+    const r = await pending;
+    expect(r.code).toBeNull();
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(liveGroups.size).toBe(0);
+  });
+});
+
+describe('interrupt', () => {
+  it('outside a critical step: kills children and exits 130 on SIGINT, 143 on SIGTERM', () => {
+    const h = harness();
+    h.interrupt.onSignal('SIGINT');
+    h.interrupt.onSignal('SIGTERM');
+    expect(h.exits).toEqual([130, 143]);
+    expect(h.kills()).toBe(2);
+    expect(h.said[0]).toMatch(/^cya: interrupted/);
+  });
+
+  it('inside a critical step: finishes it first, a second signal forces', async () => {
+    const h = harness();
+    let release = (): void => undefined;
+    const step = h.interrupt.critical(
+      () =>
+        new Promise<string>((r) => {
+          release = () => r('done');
+        }),
+    );
+    h.interrupt.onSignal('SIGINT');
+    expect(h.interrupt.requested()).toBe(true);
+    expect(h.exits).toEqual([]);
+    expect(h.kills()).toBe(0);
+    expect(h.said[0]).toContain('finishing the current item');
+    release();
+    expect(await step).toBe('done');
+    const forced = harness();
+    const hang = forced.interrupt.critical(() => new Promise(() => undefined));
+    forced.interrupt.onSignal('SIGINT');
+    forced.interrupt.onSignal('SIGINT');
+    expect(forced.exits).toEqual([130]);
+    expect(forced.kills()).toBe(1);
+    void hang;
+  });
+});

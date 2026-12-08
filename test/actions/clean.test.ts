@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { executeClean, planClean } from '../../src/actions/clean.js';
 import { restore } from '../../src/actions/restore.js';
 import { DEFAULT_SETTINGS } from '../../src/core/config.js';
+import { createInterrupt } from '../../src/core/interrupt.js';
 import { run } from '../../src/core/exec.js';
 import type { Ctx, Runner } from '../../src/core/types.js';
 import { readJournal } from '../../src/state/journal.js';
@@ -511,6 +512,30 @@ describe('clean', () => {
     expect(plan.steps).toEqual([]);
     expect(plan.refused).toEqual([
       { id, reason: expect.stringContaining('local commits not on any remote') },
+    ]);
+  });
+
+  it('an interrupt during a step finishes and journals it, then stops before the next', async () => {
+    const { ctx, repo } = await setup();
+    const a = await repo.addWorktree('a');
+    await git(a, 'push', '-q', '-u', 'origin', 'a');
+    const b = await repo.addWorktree('b');
+    await git(b, 'push', '-q', '-u', 'origin', 'b');
+    const plan = await planClean(ctx, 'all-safe', { offline: true });
+    expect(plan.steps).toHaveLength(2);
+    const exits: number[] = [];
+    const interrupt = createInterrupt({ warn: () => undefined, exit: (c) => exits.push(c) });
+    const signalling: Runner = (cmd, args, opts) => {
+      if (cmd === 'git' && args.includes('remove')) interrupt.onSignal('SIGINT');
+      return run(cmd, args, opts);
+    };
+    const res = await executeClean({ ...ctx, run: signalling }, plan, yes, interrupt);
+    const [first, second] = plan.steps.map((s) => s.item.id);
+    expect(exits).toEqual([]);
+    expect(res.done).toEqual([first]);
+    expect(res.aborted).toEqual([{ id: second, reason: 'interrupted' }]);
+    expect((await readJournal(ctx.paths)).map((e) => [e.action, e.id])).toEqual([
+      ['remove-worktree', first],
     ]);
   });
 });

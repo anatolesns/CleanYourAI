@@ -10,6 +10,7 @@ import { journalPurge, purgeExpired } from './actions/purge.js';
 import { restore } from './actions/restore.js';
 import { loadSettings, saveSettings } from './core/config.js';
 import { run } from './core/exec.js';
+import { processInterrupt } from './core/interrupt.js';
 import { resolvePaths } from './core/paths.js';
 import type { Ctx, Runner } from './core/types.js';
 import { isProtected } from './detect/others.js';
@@ -302,6 +303,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
 
 const entry = process.argv[1];
 if (entry !== undefined && realpathSync(entry) === fileURLToPath(import.meta.url)) {
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => processInterrupt.onSignal(signal));
+  }
   process.exitCode = await main(process.argv.slice(2), {
     stdin: process.stdin,
     stdout: process.stdout,

@@ -205,3 +205,18 @@ describe('archives', () => {
     expect(await archiveStats(paths)).toEqual({ count: 0, bytes: 0 });
   });
 });
+
+describe('leftover archive folder', () => {
+  it('a partial folder from an interrupted tar, with no index entry, does not block', async () => {
+    const { ctx, paths } = await setup();
+    const s = await session(paths.projectsDir, '-p');
+    const partial = join(paths.dataDir, 'archives', 'w1');
+    await mkdir(partial, { recursive: true });
+    await writeFile(join(partial, '-p.tar.gz'), 'truncated');
+    await archiveSessions(ctx, 'w1', [s], false);
+    expect((await archiveStats(paths)).count).toBe(1);
+    expect(await exists(s.dir)).toBe(false);
+    expect(await restoreArchive(ctx, 'w1')).toEqual([s.dir]);
+    expect(await readFile(join(s.dir, 'memory', 'm.md'), 'utf8')).toBe('mem');
+  });
+});

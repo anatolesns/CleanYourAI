@@ -94,7 +94,8 @@ export async function archiveSessions(
   const entries = await readIndex(paths);
   if (entries.some((e) => e.id === id)) throw new Error(`Archive ${id} already exists`);
   const idDir = join(root(paths), id);
-  if (await exists(idDir)) throw new Error(`Archive folder ${idDir} already exists`);
+  // Without an index entry it is a partial leftover of an interrupted run, never the only copy
+  await rm(idDir, { recursive: true, force: true });
   await mkdir(idDir, { recursive: true });
   try {
     let sizeBytes = 0;
