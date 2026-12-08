@@ -30,4 +30,17 @@ describe('run', () => {
     expect(GIT_ENV.GIT_TERMINAL_PROMPT).toBe('0');
     expect(GIT_ENV.GIT_SSH_COMMAND).toBe('ssh -o BatchMode=yes');
   });
+
+  it('does not flag timeout on output overflow', async () => {
+    const r = await run('head', ['-c', '70000000', '/dev/zero']);
+    expect(r.timedOut).toBe(false);
+    expect(r.code).toBeNull();
+  });
+
+  it('merges the passed env over the current one', async () => {
+    const r = await run('sh', ['-c', 'printf "%s|%s" "$CYA_X" "${PATH:+set}"'], {
+      env: { CYA_X: 'v' },
+    });
+    expect(r.stdout).toBe('v|set');
+  });
 });

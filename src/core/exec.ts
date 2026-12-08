@@ -8,24 +8,29 @@ export const GIT_ENV: NodeJS.ProcessEnv = {
 
 export const run: Runner = (cmd, args, opts = {}) =>
   new Promise((resolve) => {
-    execFile(
+    let timedOut = false;
+    const child = execFile(
       cmd,
       args,
       {
         cwd: opts.cwd,
-        env: opts.env ?? process.env,
-        timeout: opts.timeoutMs ?? 30_000,
+        env: { ...process.env, ...opts.env },
         maxBuffer: 64 * 1024 * 1024,
         encoding: 'utf8',
       },
       (error, stdout, stderr) => {
+        clearTimeout(timer);
         resolve({
           code: error ? (typeof error.code === 'number' ? error.code : null) : 0,
           stdout,
           stderr,
-          timedOut: error?.killed === true,
+          timedOut,
           missing: error?.code === 'ENOENT',
         });
       },
     );
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, opts.timeoutMs ?? 30_000);
   });
