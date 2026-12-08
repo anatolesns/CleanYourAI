@@ -1,3 +1,5 @@
+import type { Blocker, Group } from '../verdict/groups.js';
+
 export type Verdict = 'safe' | 'check' | 'keep';
 
 export type ItemKind =
@@ -7,6 +9,7 @@ export interface Evidence {
   check: string;
   status: 'ok' | 'fail' | 'unknown';
   detail: string;
+  entries?: string[];
 }
 
 export interface WorktreeInfo {
@@ -27,6 +30,8 @@ export interface Item {
   evidence: Evidence[];
   worktree?: WorktreeInfo;
   sessionDirs?: string[];
+  group?: Group;
+  blockers?: Blocker[];
 }
 
 export interface Paths {

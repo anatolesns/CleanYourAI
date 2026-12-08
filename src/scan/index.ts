@@ -14,6 +14,7 @@ import { fetchRepo, lastFetchAt, listWorktrees } from '../git/inspect.js';
 import { pathsInUse } from '../platform/linux.js';
 import { archiveStats } from '../state/archive.js';
 import { loadSkips, isSkipped } from '../state/skips.js';
+import { classify } from '../verdict/groups.js';
 import { inside, keepContainers, plainItem, real, worktreeItem, type Plan } from './items.js';
 
 export interface ScanResult {
@@ -158,9 +159,9 @@ async function build(ctx: Ctx, opts: { offline: boolean; fetch: boolean; onlyId?
     };
   });
   return {
-    items: keepContainers(items, plans).filter(
-      (i) => opts.onlyId === undefined || i.id === opts.onlyId,
-    ),
+    items: keepContainers(items, plans)
+      .filter((i) => opts.onlyId === undefined || i.id === opts.onlyId)
+      .map((i) => ({ ...i, ...classify(i, ctx.settings, ctx.now()) })),
     repos: found.repos,
   };
 }

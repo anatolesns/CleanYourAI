@@ -82,6 +82,10 @@ describe('scan', () => {
     expect(byPath[pushed]?.verdict).toBe('safe');
     expect(byPath[pushed]?.worktree?.branch).toBe('pushed');
     expect(byPath[dirty]?.verdict).toBe('keep');
+    expect(byPath[pushed]?.group).toBe('now');
+    expect(byPath[pushed]?.blockers?.map((b) => b.check)).toEqual(['review']);
+    expect(byPath[dirty]?.group).toBe('keep');
+    expect(byPath[dirty]?.blockers?.map((b) => b.check)).toEqual(['uncommitted', 'review']);
   });
 
   it('reports orphan session dirs as safe and attaches sessions to their worktree', async () => {
@@ -201,6 +205,20 @@ describe('scan', () => {
     const sizes = items.map((i) => i.sizeBytes);
     expect(sizes.length).toBeGreaterThan(2);
     expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
+  });
+
+  it('scan --json items carry group and blockers; scanOne too', async () => {
+    const { ctx, root } = await setup();
+    const { dirty } = await repoWithWorktrees(ctx.paths.projectsDir, root);
+    const result = await scan(ctx, { offline: true });
+    const parsed = JSON.parse(JSON.stringify(result));
+    expect(parsed.schemaVersion).toBe(1);
+    for (const i of parsed.items) {
+      expect(typeof i.group).toBe('string');
+      expect(Array.isArray(i.blockers)).toBe(true);
+    }
+    const id = result.items.find((i) => i.path === dirty)?.id ?? '';
+    expect((await scanOne(ctx, id, { offline: true }))?.group).toBe('keep');
   });
 
   it('scanOne returns the item by id without fetching, null when unknown', async () => {

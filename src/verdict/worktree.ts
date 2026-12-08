@@ -40,6 +40,7 @@ function gitEvidence(git: GitState, forge: ForgeStatus): Evidence[] {
         git.handmadeIgnored.length > 0
           ? `ignored files: ${git.handmadeIgnored.join(', ')}`
           : 'no hand-made ignored files',
+      ...(git.handmadeIgnored.length > 0 && { entries: git.handmadeIgnored }),
     },
   ];
 }

@@ -108,6 +108,7 @@ describe('worktreeVerdict', () => {
     const r = run({ git: git({ handmadeIgnored: ['.env'] }) });
     expect(r.verdict).toBe('check');
     expect(status(r, 'handmade-ignored')).toBe('fail');
+    expect(r.evidence.find((e) => e.check === 'handmade-ignored')?.entries).toEqual(['.env']);
   });
 
   it('keep: in use', () => {
