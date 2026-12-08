@@ -4,7 +4,14 @@ import type { UiState } from './reducer.js';
 export type Row =
   | { kind: 'group'; group: Group; bytes: number; count: number; folded: boolean; items: Item[] }
   | { kind: 'item'; item: Item }
-  | { kind: 'small'; group: Group; count: number; bytes: number; folded: boolean }
+  | {
+      kind: 'small';
+      group: Group;
+      count: number;
+      bytes: number;
+      folded: boolean;
+      items: Item[];
+    }
   | { kind: 'command'; command: 'clean' | 'show-skipped' | 'check-all' };
 
 export const isSmall = (item: Item): boolean => item.sizeBytes < 1_000_000;
@@ -36,7 +43,14 @@ export function buildRows(
     const small = members.filter(isSmall);
     if (small.length === 0) continue;
     const open = ui.smallOpen[group];
-    rows.push({ kind: 'small', group, count: small.length, bytes: total(small), folded: !open });
+    rows.push({
+      kind: 'small',
+      group,
+      count: small.length,
+      bytes: total(small),
+      folded: !open,
+      items: small,
+    });
     if (open) for (const item of small) rows.push({ kind: 'item', item });
   }
   rows.push({ kind: 'command', command: 'clean' });

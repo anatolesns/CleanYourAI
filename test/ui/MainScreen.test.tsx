@@ -1,0 +1,181 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Blocker, Group, Item } from '../../src/core/types.js';
+import { MainScreen } from '../../src/ui/components/MainScreen.js';
+import { useUi } from '../../src/ui/hooks/useUi.js';
+import { mountInTerminal } from './terminal.js';
+
+const MB = 1_000_000;
+const UP = '\u001B[A';
+const DOWN = '\u001B[B';
+const LEFT = '\u001B[D';
+const SPACE = ' ';
+
+function make(
+  id: string,
+  group: Group,
+  sizeBytes: number,
+  blockers: Blocker[] = [],
+  kind: Item['kind'] = 'worktree',
+): Item {
+  return {
+    id,
+    kind,
+    path: `/home/me/.agent/worktrees/${id}`,
+    sizeBytes,
+    partialSize: false,
+    lastUsed: null,
+    verdict: group === 'now' ? 'safe' : group === 'keep' ? 'keep' : 'check',
+    evidence: [],
+    group,
+    blockers,
+  };
+}
+
+const idle = (daysLeft: number): Blocker => ({
+  check: 'idle',
+  status: 'fail',
+  text: 'used 5 d ago (threshold 7 d)',
+  remedies: ['ignore-age'],
+  daysLeft,
+});
+const review: Blocker = {
+  check: 'review',
+  status: 'unknown',
+  text: 'MR state unknown',
+  remedies: [],
+};
+
+const sample: Item[] = [
+  ...Array.from({ length: 5 }, (_, i) => make(`orphan-${i}`, 'now', 8_800_000, [], 'session-dir')),
+  make('feat-3737-55dc50', 'soon', 677 * MB, [idle(2)]),
+  make('feat-3737-5ac1ca', 'soon', 676 * MB, [idle(2), review]),
+  ...Array.from({ length: 157 }, (_, i) =>
+    make(`aged-${i}`, 'soon', 60_000, [idle(2)], 'claude-aged'),
+  ),
+  make('maybe-1', 'decide', 450 * MB, [review]),
+  make('maybe-2', 'decide', 450 * MB, [review]),
+  make('risky', 'risk', 3400 * MB),
+  make('kept', 'keep', 569 * MB),
+];
+
+function Harness({ items }: { items: Item[] }) {
+  const { state, rows } = useUi(items, 0, () => undefined);
+  const scan = {
+    status: 'ready' as const,
+    items,
+    skipped: 0,
+    progress: { done: 2, total: 9 },
+    error: null,
+  };
+  return <MainScreen scan={scan} state={state} rows={rows} />;
+}
+
+const mounted: Array<() => void> = [];
+afterEach(() => {
+  while (mounted.length) mounted.pop()?.();
+});
+
+function open(items: Item[], columns = 100, rows = 30) {
+  const term = mountInTerminal(<Harness items={items} />, { columns, rows });
+  mounted.push(term.unmount);
+  return term;
+}
+
+describe('MainScreen', () => {
+  it('shows the groups, totals, small row, commands and progress of the sample screen', () => {
+    const frame = open(sample).frame();
+    expect(frame).toContain('6.3 GB found');
+    expect(frame).toContain('checking remotes… (2/9)');
+    expect(frame).toContain('● Safe now');
+    expect(frame).toContain('▸ 5 items');
+    expect(frame).toContain('◐ Safe in 2 days');
+    expect(frame).toContain('feat-3737-55dc50 · 677 MB · in 2 d');
+    expect(frame).toContain('+ 157 small Claude files · 9.4 MB');
+    expect(frame).toContain('◐ Your call');
+    expect(frame).toContain('○ Real risk');
+    expect(frame).toContain('✕ Keep');
+    expect(frame).toContain('▶ Clean selection (0 items · 0 B)');
+    expect(frame).toContain('▶ Check all online again');
+  });
+
+  it('selects an item with space and updates the selection', async () => {
+    const term = open(sample);
+    await term.press(DOWN, DOWN, SPACE);
+    expect(term.frame()).toMatch(/> {3}\[x\] feat-3737-55dc50/);
+    expect(term.frame()).toContain('Selected: 1 item · 677 MB');
+    expect(term.frame()).toContain('Clean selection (1 item · 677 MB)');
+    expect(term.frame()).toContain('(age ignored)');
+  });
+
+  it('shows the blockers of the item under the cursor in the detail panel', async () => {
+    const term = open(sample);
+    await term.press(DOWN, DOWN, DOWN);
+    const frame = term.frame();
+    expect(frame).toContain('/home/me/.agent/worktrees/feat-3737-5ac1ca');
+    expect(frame).toContain('✗ used 5 d ago (threshold 7 d)');
+    expect(frame).toContain('? MR state unknown');
+  });
+
+  it('prints the footer with the four keys and no letter shortcut', () => {
+    const frame = open(sample).frame();
+    expect(frame).toContain('↑↓ move   ←→ fold   space select   enter actions   esc quit');
+    expect(frame).not.toMatch(/\([a-z]\)|\[[a-z]\](?!\w)/);
+  });
+
+  it('keeps the cursor row visible in a 183-item list, going down, up and after a fold', async () => {
+    const many = Array.from({ length: 183 }, (_, i) =>
+      make(`wt-${String(i).padStart(3, '0')}`, 'soon', (500 - i) * MB, [idle(3)]),
+    );
+    const term = open(many, 100, 30);
+    const lines = (term.frame().match(/\n/g) ?? []).length + 1;
+    expect(lines).toBeLessThan(30);
+    await term.press(...Array<string>(60).fill(DOWN));
+    expect(term.frame()).toMatch(/> {3}\[ \] wt-059/);
+    await term.press(...Array<string>(40).fill(UP));
+    expect(term.frame()).toMatch(/> {3}\[ \] wt-019/);
+    await term.press(...Array<string>(50).fill(DOWN), LEFT);
+    expect(term.frame()).toMatch(/> ◐ Safe in 3 days/);
+    expect(term.frame()).toContain('CleanYourAI');
+  });
+
+  it('swaps the screen for a notice under 80 columns and comes back when widened', async () => {
+    const term = open(sample, 70);
+    expect(term.frame()).toContain('Please widen the terminal to at least 80 columns');
+    expect(term.frame()).not.toContain('found');
+    term.resize(100, 30);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(term.frame()).toContain('6.3 GB found');
+    expect(term.frame()).not.toContain('Please widen');
+  });
+
+  it('never overflows the width and truncates long paths in the middle', async () => {
+    const long = make('x', 'soon', 5 * MB, [idle(1)]);
+    long.path = `/home/me/${'deep/'.repeat(30)}final-dir`;
+    const term = open([long], 80);
+    expect(
+      term
+        .frame()
+        .split('\n')
+        .every((l) => l.length <= 80),
+    ).toBe(true);
+  });
+
+  it('replaces control characters in names, paths and blocker texts', async () => {
+    const evil = make('x', 'soon', 5 * MB, [
+      {
+        check: 'idle',
+        status: 'fail',
+        text: 'bad\u001B]0;title\u0007 text',
+        remedies: [],
+        daysLeft: 1,
+      },
+    ]);
+    evil.path = '/w/evil\u001B[2Jname\u0085';
+    const term = open([evil]);
+    await term.press(DOWN);
+    const frame = term.frame();
+    expect(frame).toContain('evil?[2Jname?');
+    expect(frame).toContain('bad?]0;title? text');
+    expect(frame.replaceAll('\n', '')).not.toMatch(/\p{Cc}/u);
+  });
+});

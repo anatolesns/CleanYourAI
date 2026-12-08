@@ -34,7 +34,7 @@ export function useOnlineCheck(ctx: Ctx, handlers: ScanHandlers) {
   );
 
   const scanAll = useCallback(
-    async (offline: boolean): Promise<boolean> => {
+    async (offline: boolean, includeSkipped = false): Promise<boolean> => {
       const mine = ++generation.current;
       const current = () => mine === generation.current;
       checked.current = new Map();
@@ -42,6 +42,7 @@ export function useOnlineCheck(ctx: Ctx, handlers: ScanHandlers) {
       try {
         const result = await scan(ctx, {
           offline,
+          includeSkipped,
           onProgress: (done, total) => {
             if (current()) setProgress({ done, total });
           },

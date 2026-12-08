@@ -6,7 +6,12 @@ import { initialUiState, reducer } from '../state/reducer.js';
 import { buildRows, rowKey } from '../state/rows.js';
 
 // Navigation state of the main list, driven by the keyboard.
-export function useUi(items: Item[], skipped: number, onCheckAll: () => void) {
+export function useUi(
+  items: Item[],
+  skipped: number,
+  onCheckAll: () => void,
+  onShowSkipped?: (show: boolean) => void,
+) {
   const [state, setState] = useState(initialUiState);
   const { folded, smallOpen } = state;
   const rows = useMemo(
@@ -20,6 +25,10 @@ export function useUi(items: Item[], skipped: number, onCheckAll: () => void) {
     setState((s) => reducer(s, { type: 'itemsChanged', items, next: rows }, shown.current));
     // rows follow items here; folding alone must not re-anchor the cursor
   }, [items]);
+
+  useEffect(() => {
+    onShowSkipped?.(state.showSkipped);
+  }, [state.showSkipped]);
 
   useEffect(() => {
     shown.current = rows;

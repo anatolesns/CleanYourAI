@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/core/config.js';
 import { run } from '../../src/core/exec.js';
 import type { Ctx, Runner } from '../../src/core/types.js';
+import { scan } from '../../src/scan/index.js';
+import { addSkip } from '../../src/state/skips.js';
 import { useScan, type Scan } from '../../src/ui/hooks/useScan.js';
 import { makeHome, makeRepo } from '../helpers/fixtures.js';
 
@@ -87,6 +89,23 @@ function mount(ctx: Ctx) {
 }
 
 describe('useScan', () => {
+  it('rescans with the skipped items once asked to include them', async () => {
+    const { ctx, pending } = await setup();
+    await aged(ctx, 'first');
+    await aged(ctx, 'second');
+    const found = await scan(ctx, { offline: true });
+    const hidden = found.items.find((i) => i.path.endsWith('first'));
+    if (hidden === undefined) throw new Error('missing item');
+    await addSkip(ctx.paths, hidden, ctx.now());
+    const { frame } = mount(ctx);
+    await until(() => pending.length === 1, 'the online fetch');
+    expect(frame()).toContain('"ids":["second"]');
+    expect(latest?.skipped).toBe(1);
+
+    latest?.setIncludeSkipped(true);
+    await until(() => frame().includes('"ids":["first","second"]'), 'the skipped item');
+  });
+
   it('shows the offline scan, then replaces it with the online one with progress', async () => {
     const { ctx, pending } = await setup();
     await aged(ctx, 'first');

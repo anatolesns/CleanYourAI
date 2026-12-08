@@ -49,6 +49,7 @@ describe('buildRows', () => {
       count: 157,
       bytes: 157_000,
       folded: true,
+      items: small,
     });
     const header = rows[0];
     expect(header?.kind === 'group' && header.items.map((i) => i.id)).toEqual([

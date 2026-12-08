@@ -10,6 +10,7 @@ export interface Scan {
   progress: Progress | null;
   error: string | null;
   refresh(id?: string): void;
+  setIncludeSkipped(show: boolean): void;
 }
 
 type Data = Pick<Scan, 'status' | 'items' | 'skipped' | 'error'>;
@@ -17,6 +18,7 @@ type Data = Pick<Scan, 'status' | 'items' | 'skipped' | 'error'>;
 // Offline scan first for an immediate list, then an online scan with progress.
 export function useScan(ctx: Ctx): Scan {
   const [data, setData] = useState<Data>({ status: 'loading', items: [], skipped: 0, error: null });
+  const [includeSkipped, setIncludeSkipped] = useState(false);
   const { progress, scanAll, checkOne } = useOnlineCheck(ctx, {
     all: (result) =>
       setData({ status: 'ready', items: result.items, skipped: result.skipped, error: null }),
@@ -26,14 +28,15 @@ export function useScan(ctx: Ctx): Scan {
   });
 
   useEffect(() => {
-    void scanAll(true).then((current) => {
-      if (current) void scanAll(false);
+    void scanAll(true, includeSkipped).then((current) => {
+      if (current) void scanAll(false, includeSkipped);
     });
-  }, [scanAll]);
+  }, [scanAll, includeSkipped]);
 
   return {
     ...data,
     progress,
-    refresh: (id) => void (id === undefined ? scanAll(false) : checkOne(id)),
+    setIncludeSkipped,
+    refresh: (id) => void (id === undefined ? scanAll(false, includeSkipped) : checkOne(id)),
   };
 }
