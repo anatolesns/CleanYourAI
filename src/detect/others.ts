@@ -24,7 +24,8 @@ const GIT_TEMP_NAME = /^tmp_(pack|obj|idx)_/;
 export function isProtected(paths: Paths, p: string): boolean {
   const target = resolve(p);
   const claudeDir = resolve(paths.claudeDir);
-  if (target === resolve(paths.home, '.claude.json')) return true;
+  const guarded = [claudeDir, resolve(paths.projectsDir), resolve(paths.home, '.claude.json')];
+  if (guarded.some((g) => g === target || g.startsWith(target + sep))) return true;
   if (PROTECTED_FILES.some((f) => target === join(claudeDir, f))) return true;
   if (
     PROTECTED_DIRS.some((d) => {
@@ -46,12 +47,14 @@ async function newestMtime(root: string): Promise<Date | null> {
     const names = await readdir(dir).catch(() => []);
     for (let i = 0; i < names.length; i += MAX_CONCURRENT) {
       const chunk = names.slice(i, i + MAX_CONCURRENT).map((n) => join(dir, n));
-      const stats = await Promise.all(chunk.map((c) => lstat(c).catch(() => null)));
-      stats.forEach((st, idx) => {
-        if (!st) return;
+      const stats = await Promise.all(
+        chunk.map(async (path) => ({ path, st: await lstat(path).catch(() => null) })),
+      );
+      for (const { path, st } of stats) {
+        if (!st) continue;
         if (st.mtime > newest) newest = st.mtime;
-        if (st.isDirectory()) dirs.push(chunk[idx] ?? '');
-      });
+        if (st.isDirectory()) dirs.push(path);
+      }
     }
   }
   return newest;
@@ -127,12 +130,9 @@ export async function detectUserSourceDirs(sources: string[], paths: Paths): Pro
   const found: string[] = [];
   for (const source of sources) {
     const entries = await readdir(source, { withFileTypes: true }).catch(() => []);
-    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const e of entries) {
       if (e.isDirectory()) found.push(join(source, e.name));
     }
   }
-  return toCandidates(
-    'user-dir',
-    found.filter((p) => !isProtected(paths, p)),
-  );
+  return toCandidates('user-dir', found.filter((p) => !isProtected(paths, p)).sort());
 }

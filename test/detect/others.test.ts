@@ -24,7 +24,7 @@ async function setup() {
 async function touch(file: string, mtime: Date) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, 'x');
-  for (let p = file; !['home', 'tmp'].includes(basename(p)); p = dirname(p)) {
+  for (let p = file; p !== dirname(p) && !['home', 'tmp'].includes(basename(p)); p = dirname(p)) {
     await utimes(p, mtime, mtime);
   }
 }
@@ -51,7 +51,7 @@ describe('detectClaudeAged', () => {
     expect(byPath[join(paths.claudeDir, 'debug', 'log.txt')]?.lastUsed).toEqual(old);
   });
 
-  it('does not follow symlinks and skips unreadable parts', async () => {
+  it('does not follow symlinks', async () => {
     const { paths } = await setup();
     const outside = join(paths.home, 'outside', 'new.txt');
     await touch(outside, new Date('2026-06-01'));
@@ -176,6 +176,9 @@ describe('isProtected', () => {
       join(c, 'projects', 'x', 'memory'),
       join(c, 'projects', 'x', 'memory', 'MEMORY.md'),
       join(paths.home, 'repo', 'memory', 'n.md'),
+      c,
+      join(c, 'projects'),
+      paths.home,
       `${c}/skills/../skills/a`,
     ]) {
       expect(isProtected(paths, p), p).toBe(true);
@@ -193,6 +196,8 @@ describe('isProtected', () => {
       join(paths.home, '.claude.json.bak'),
       join(paths.home, 'memoryfoo', 'a'),
       join(paths.home, 'repo'),
+      `${c}-other`,
+      join(paths.home, '.agent', 'worktrees', 'x'),
     ]) {
       expect(isProtected(paths, p), p).toBe(false);
     }
@@ -205,14 +210,15 @@ describe('never returns protected paths', () => {
     await touch(join(paths.claudeDir, 'settings.json'), new Date());
     await touch(join(paths.claudeDir, 'skills', 'a.md'), new Date());
     await touch(join(paths.claudeDir, 'projects', 'x', 'memory', 'm.md'), new Date());
+    await touch(join(paths.home, '.claude-other', 'a.txt'), new Date());
     const found = [
       ...(await detectClaudeAged(paths)),
       ...(await detectUserSourceDirs(
-        [paths.claudeDir, join(paths.claudeDir, 'projects', 'x')],
+        [paths.home, paths.claudeDir, join(paths.claudeDir, 'projects', 'x')],
         paths,
       )),
     ];
-    expect(found.map((c) => c.path)).toEqual([join(paths.claudeDir, 'projects')]);
+    expect(found.map((c) => c.path)).toEqual([join(paths.home, '.claude-other')]);
   });
 });
 
