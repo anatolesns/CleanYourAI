@@ -6,6 +6,11 @@ export const GIT_ENV: NodeJS.ProcessEnv = {
   GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
   GIT_OPTIONAL_LOCKS: '0',
   LC_ALL: 'C',
+  // Inherited from a git hook or alias, these would point git at another repository
+  GIT_DIR: undefined,
+  GIT_WORK_TREE: undefined,
+  GIT_INDEX_FILE: undefined,
+  GIT_COMMON_DIR: undefined,
 };
 
 const hasCode = (e: unknown, code: string): boolean =>
@@ -43,7 +48,10 @@ export const run: Runner = (cmd, args, opts = {}) =>
     const err: Buffer[] = [];
     const child = spawn(cmd, args, {
       cwd: opts.cwd,
-      env: { ...process.env, ...opts.env },
+      // Undefined values are dropped, never passed as the string "undefined"
+      env: Object.fromEntries(
+        Object.entries({ ...process.env, ...opts.env }).filter(([, v]) => v !== undefined),
+      ),
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });

@@ -51,4 +51,21 @@ describe('run', () => {
     });
     expect(r.stdout).toBe('v|set');
   });
+
+  it('GIT_ENV drops inherited repository variables from the child env', async () => {
+    const names = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'];
+    const saved = names.map((n) => process.env[n]);
+    for (const n of names) process.env[n] = '/elsewhere';
+    try {
+      const r = await run('env', [], { env: GIT_ENV });
+      for (const n of names) expect(r.stdout).not.toContain(`${n}=`);
+      expect(r.stdout).toContain('GIT_TERMINAL_PROMPT=0');
+    } finally {
+      for (const [i, n] of names.entries()) {
+        const v = saved[i];
+        if (v === undefined) delete process.env[n];
+        else process.env[n] = v;
+      }
+    }
+  });
 });
