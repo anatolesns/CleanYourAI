@@ -9,7 +9,7 @@ export interface Scan {
   skipped: number;
   progress: Progress | null;
   error: string | null;
-  refresh(id?: string): void;
+  refresh(id?: string): Promise<void>;
   setIncludeSkipped(show: boolean): void;
 }
 
@@ -37,6 +37,9 @@ export function useScan(ctx: Ctx): Scan {
     ...data,
     progress,
     setIncludeSkipped,
-    refresh: (id) => void (id === undefined ? scanAll(false, includeSkipped) : checkOne(id)),
+    refresh: async (id) => {
+      if (id === undefined) await scanAll(false, includeSkipped);
+      else await checkOne(id);
+    },
   };
 }

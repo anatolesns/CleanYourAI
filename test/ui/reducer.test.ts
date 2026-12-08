@@ -229,4 +229,39 @@ describe('reducer: interrupt and back', () => {
     const { act } = on([stale], 'item:d1');
     expect(act({ type: 'space' }).selected).toEqual({ d1: { ignoreAge: true } });
   });
+
+  describe('item menu', () => {
+    const inMenu = (id: string, selected: UiState['selected'] = {}): UiState => ({
+      ...open,
+      selected,
+      screen: { name: 'menu', id },
+    });
+    const soon = items[2] ?? item('s1', 'soon');
+
+    it('toggles the item and returns to the main screen', () => {
+      const chosen = reducer(inMenu('s1'), { type: 'choose', item: soon }, []);
+      expect(chosen.selected).toEqual({ s1: { ignoreAge: true } });
+      expect(chosen.screen).toEqual({ name: 'main' });
+      const undone = reducer(inMenu('s1', chosen.selected), { type: 'choose', item: soon }, []);
+      expect(undone.selected).toEqual({});
+    });
+
+    it('merges a choice flag with the existing ones', () => {
+      const state = inMenu('s1', { s1: { ignoreAge: true } });
+      const chosen = reducer(
+        state,
+        { type: 'choose', item: soon, choice: { keepFiles: true } },
+        [],
+      );
+      expect(chosen.selected).toEqual({ s1: { ignoreAge: true, keepFiles: true } });
+    });
+
+    it('never selects a keep item and ignores stale menu actions', () => {
+      const kept = items[5] ?? item('k1', 'keep');
+      expect(reducer(inMenu('k1'), { type: 'choose', item: kept }, []).selected).toEqual({});
+      expect(reducer(open, { type: 'closeMenu', id: 's1' }, [])).toBe(open);
+      expect(reducer(inMenu('s2'), { type: 'closeMenu', id: 's1' }, []).screen.name).toBe('menu');
+      expect(reducer(inMenu('s1'), { type: 'closeMenu', id: 's1' }, []).screen.name).toBe('main');
+    });
+  });
 });

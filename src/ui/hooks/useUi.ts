@@ -2,7 +2,7 @@ import { useApp, useInput } from 'ink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Item } from '../../core/types.js';
 import { keyAction } from '../state/keys.js';
-import { initialUiState, reducer } from '../state/reducer.js';
+import { initialUiState, reducer, type UiAction } from '../state/reducer.js';
 import { buildRows, rowKey } from '../state/rows.js';
 
 // Navigation state of the main list, driven by the keyboard.
@@ -42,20 +42,25 @@ export function useUi(
     if (state.screen.name === 'exit') exit();
   }, [state.screen, exit]);
 
-  useInput((input, key) => {
-    const action = keyAction(input, key);
-    if (action === null) return;
-    const row = rows[state.cursor];
-    if (
-      action.type === 'enter' &&
-      state.screen.name === 'main' &&
-      row !== undefined &&
-      rowKey(row) === 'command:check-all'
-    ) {
-      onCheckAll();
-    }
-    setState((s) => reducer(s, action, rows));
-  });
+  // the item menu reads its own keys, including Escape for its sub-views
+  useInput(
+    (input, key) => {
+      const action = keyAction(input, key);
+      if (action === null) return;
+      const row = rows[state.cursor];
+      if (
+        action.type === 'enter' &&
+        state.screen.name === 'main' &&
+        row !== undefined &&
+        rowKey(row) === 'command:check-all'
+      ) {
+        onCheckAll();
+      }
+      setState((s) => reducer(s, action, rows));
+    },
+    { isActive: state.screen.name !== 'menu' },
+  );
 
-  return { state, rows };
+  const dispatch = (action: UiAction) => setState((s) => reducer(s, action, rows));
+  return { state, rows, dispatch };
 }

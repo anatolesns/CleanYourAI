@@ -27,7 +27,10 @@ export interface UiState {
 export type UiAction =
   | { type: 'up' | 'down' | 'left' | 'right' | 'space' | 'enter' | 'escape' | 'interrupt' }
   // `next` are the rows built from the new items; the reducer's rows are the current ones
-  | { type: 'itemsChanged'; items: Item[]; next: Row[] };
+  | { type: 'itemsChanged'; items: Item[]; next: Row[] }
+  // from the item menu; no `choice` toggles the item like space does
+  | { type: 'choose'; item: Item; choice?: Choice }
+  | { type: 'closeMenu'; id: string };
 
 export function initialUiState(): UiState {
   return {
@@ -136,8 +139,25 @@ function itemsChanged(state: UiState, items: Item[], next: Row[], rows: Row[]): 
   return { ...state, cursor, selected: keptSelection(state.selected, items), screen };
 }
 
+function chooseFromMenu(state: UiState, item: Item, choice: Choice | undefined): UiState {
+  const screen: Screen = { name: 'main' };
+  const back = { ...state, screen };
+  if (state.screen.name !== 'menu' || state.screen.id !== item.id) return state;
+  if (item.group === undefined || item.group === 'keep') return back;
+  const { [item.id]: was, ...rest } = state.selected;
+  if (choice === undefined)
+    return { ...back, selected: was ? rest : { ...rest, [item.id]: choiceFor(item) } };
+  return { ...back, selected: { ...rest, [item.id]: { ...was, ...choice } } };
+}
+
 export function reducer(state: UiState, action: UiAction, rows: Row[]): UiState {
   if (action.type === 'itemsChanged') return itemsChanged(state, action.items, action.next, rows);
+  if (action.type === 'choose') return chooseFromMenu(state, action.item, action.choice);
+  if (action.type === 'closeMenu') {
+    return state.screen.name === 'menu' && state.screen.id === action.id
+      ? { ...state, screen: { name: 'main' } }
+      : state;
+  }
   // Ctrl-C is a plain escape outside a clean; during one the clean flow handles it
   if (action.type === 'escape' || action.type === 'interrupt') {
     switch (state.screen.name) {
