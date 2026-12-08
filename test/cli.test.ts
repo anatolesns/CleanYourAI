@@ -278,6 +278,20 @@ describe('cli', () => {
     expect((await call('list-sources')).out).toBe('');
   });
 
+  it('manages rebuildable patterns', async () => {
+    const { call } = await setup();
+    expect((await call('rebuildable', 'add', '.env')).code).toBe(1);
+    expect((await call('rebuildable', 'add', 'playwright-report')).code).toBe(0);
+    expect((await call('rebuildable', 'add', 'playwright-report')).code).toBe(0);
+    const list = (await call('rebuildable', 'list')).out.split('\n');
+    expect(list).toContain('node_modules (default)');
+    expect(list.filter((l) => l === 'playwright-report (user)')).toHaveLength(1);
+    expect((await call('rebuildable', 'remove', 'playwright-report')).code).toBe(0);
+    const missing = await call('rebuildable', 'remove', 'playwright-report');
+    expect(missing.code).toBe(1);
+    expect(missing.err).toContain('not a rebuildable');
+  });
+
   async function quarantined(home: { paths: Parameters<typeof quarantine>[0] }, id: string) {
     const folder = join(dirname(home.paths.home), id);
     await mkdir(folder);

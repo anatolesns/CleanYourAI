@@ -3,6 +3,7 @@ import { Command, CommanderError } from 'commander';
 import type { Interrupt } from '../core/interrupt.js';
 import type { Runner } from '../core/types.js';
 import { registerClean } from './commands/clean.js';
+import { registerRebuildable } from './commands/rebuildable.js';
 import { registerRestorePurge } from './commands/restore-purge.js';
 import { registerScanShow } from './commands/scan-show.js';
 import { registerSources } from './commands/sources.js';
@@ -36,6 +37,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
   registerClean(program, cli);
   registerRestorePurge(program, cli);
   registerSources(program, cli);
+  registerRebuildable(program, cli);
 
   try {
     await program.parseAsync(argv, { from: 'user' });
