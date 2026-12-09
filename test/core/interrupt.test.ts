@@ -1,7 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import { liveGroups, run } from '../../src/core/exec.js';
-import { createInterrupt, listenStopSignals } from '../../src/core/interrupt.js';
+import {
+  createInterrupt,
+  exitProcess,
+  listenStopSignals,
+  type Leaving,
+} from '../../src/core/interrupt.js';
 
 function harness(waitFirst?: boolean) {
   const said: string[] = [];
@@ -119,5 +124,31 @@ describe('interrupt', () => {
     expect(h.kills()).toBe(1);
     expect(h.said[1]).toContain('while cleaning w2 (/tmp/wt2)');
     void hang;
+  });
+});
+
+describe('exitProcess', () => {
+  const fake = () => {
+    const calls: string[] = [];
+    const proc: Leaving = {
+      pid: 42,
+      exit: (code) => void calls.push(`exit ${code}`),
+      kill: (pid, signal) => calls.push(`kill ${pid} ${signal}`),
+      removeAllListeners: (event) => calls.push(`clear ${event}`),
+    };
+    return { calls, proc };
+  };
+
+  it('ends by SIGHUP itself after a hangup', () => {
+    const { calls, proc } = fake();
+    exitProcess(129, 'SIGHUP', proc);
+    expect(calls).toEqual(['clear SIGHUP', 'kill 42 SIGHUP', 'exit 129']);
+  });
+
+  it('exits with the code otherwise', () => {
+    const { calls, proc } = fake();
+    exitProcess(130, 'SIGINT', proc);
+    exitProcess(0, null, proc);
+    expect(calls).toEqual(['exit 130', 'exit 0']);
   });
 });

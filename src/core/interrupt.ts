@@ -70,7 +70,28 @@ export function listenStopSignals(
   }
 }
 
-export const processInterrupt = createInterrupt({
+export interface Leaving {
+  pid: number;
+  exit(code: number): void;
+  kill(pid: number, signal: NodeJS.Signals): unknown;
+  removeAllListeners(event: NodeJS.Signals): unknown;
+}
+
+// Node aborts when it resets a terminal that hung up, so after SIGHUP the process ends
+// by that signal, as programs do when their terminal closes
+export function exitProcess(
+  code: number,
+  stoppedBy: NodeJS.Signals | null,
+  proc: Leaving = process,
+): void {
+  if (stoppedBy === 'SIGHUP') {
+    proc.removeAllListeners('SIGHUP');
+    proc.kill(proc.pid, 'SIGHUP');
+  }
+  proc.exit(code);
+}
+
+export const processInterrupt: Interrupt = createInterrupt({
   warn: (text) => void process.stderr.write(`${text}\n`),
-  exit: (code) => process.exit(code),
+  exit: (code) => exitProcess(code, processInterrupt.stoppedBy()),
 });

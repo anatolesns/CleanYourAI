@@ -1,5 +1,6 @@
 import { render, type RenderOptions } from 'ink';
 import { exitAfter } from '../core/exec.js';
+import { exitProcess, processInterrupt } from '../core/interrupt.js';
 import type { Ctx } from '../core/types.js';
 import { App } from './components/App.js';
 
@@ -15,7 +16,7 @@ export async function runUi(
         // give the terminal back before leaving
         app.unmount();
         process.stderr.write(`${text}\n`);
-        exitAfter(code);
+        exitAfter(code, (c) => exitProcess(c, processInterrupt.stoppedBy()));
       }}
     />,
     { ...options, exitOnCtrlC: false },
