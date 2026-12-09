@@ -1,5 +1,7 @@
+import { homedir } from 'node:os';
 import stringWidth from 'string-width';
 import type { Group, Item } from '../core/types.js';
+import { displayName, kindLabel } from '../output/describe.js';
 import { formatBytes } from '../output/text.js';
 import type { Choice } from './state/reducer.js';
 
@@ -36,6 +38,19 @@ export function truncateMiddle(text: string, max: number): string {
   return `${fit(parts, head)}…${fit(parts, keep - head, true)}`;
 }
 
+export const NAME_WIDTH = 28;
+
+// Readable name, cut to NAME_WIDTH: hashes and encoded paths say little
+export const itemName = (item: Item): string =>
+  truncateMiddle(sanitize(displayName(item, homedir())), NAME_WIDTH);
+
+export const itemTitle = (item: Item): string => `${kindLabel(item)} ${itemName(item)}`;
+
+export function progressBar(done: number, total: number, width: number): string {
+  const filled = total <= 0 ? 0 : Math.round((Math.min(done, total) / total) * width);
+  return '█'.repeat(filled) + '░'.repeat(width - filled);
+}
+
 export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function daysLeft(items: Item[]): number | null {
@@ -43,20 +58,18 @@ export function daysLeft(items: Item[]): number | null {
   return days.length === 0 ? null : Math.min(...days);
 }
 
-export function groupLabel(group: Group, items: Item[]): string {
+export function groupLabel(group: Group): string {
   switch (group) {
     case 'now':
-      return '● Safe now';
-    case 'soon': {
-      const days = daysLeft(items);
-      return days === null ? '◐ Safe soon' : `◐ Safe soon (from ${days} d)`;
-    }
+      return '● Safe to delete';
+    case 'soon':
+      return '◐ Used recently: safe to delete later';
     case 'decide':
-      return '◐ Your call';
+      return '◐ Check before deleting';
     case 'risk':
-      return '○ Real risk';
+      return '○ Risky: work could be lost';
     case 'keep':
-      return '✕ Keep';
+      return '✕ Keep: still needed';
   }
 }
 

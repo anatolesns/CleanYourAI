@@ -12,7 +12,7 @@ function idleBlocker(item: Item, e: Evidence, settings: Settings, now: Date): Bl
     return {
       check: 'idle',
       status: 'fail',
-      text: `used ${formatElapsed(ageMs, 'h')} ago (threshold ${GIT_TEMP_HOURS}h)`,
+      text: `used ${formatElapsed(ageMs, 'h')} ago; cya waits ${GIT_TEMP_HOURS}h after last use`,
       remedies: ['ignore-age'],
     };
   }
@@ -20,7 +20,7 @@ function idleBlocker(item: Item, e: Evidence, settings: Settings, now: Date): Bl
   return {
     check: 'idle',
     status: 'fail',
-    text: `used ${formatElapsed(ageMs)} ago (threshold ${days} d)`,
+    text: `used ${formatElapsed(ageMs)} ago; cya waits ${days} d after last use`,
     remedies: ['ignore-age'],
     daysLeft: Math.max(1, Math.ceil((days * DAY_MS - ageMs) / DAY_MS)),
   };

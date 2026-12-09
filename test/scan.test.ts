@@ -338,6 +338,17 @@ describe('scan', () => {
     expect(items.find((i) => i.path === agedOld)?.kind).toBe('claude-aged');
     expect(items.find((i) => i.path === tmpOld)?.kind).toBe('claude-tmp');
   });
+
+  it('links a Claude temp folder to the project of the session folder with its name', async () => {
+    const { ctx } = await setup();
+    await session(ctx.paths.projectsDir, '-proj-app', '/proj/app');
+    const own = join(ctx.paths.tmpRoots[0] ?? '', `claude-${ctx.paths.uid}`);
+    await mkdir(join(own, '-proj-app'), { recursive: true });
+    await mkdir(join(own, 'other'), { recursive: true });
+    const { items } = await scan(ctx, { offline: true });
+    expect(items.find((i) => i.path === join(own, '-proj-app'))?.cwd).toBe('/proj/app');
+    expect(items.find((i) => i.path === join(own, 'other'))?.cwd).toBeUndefined();
+  });
 });
 
 async function ageTree(dir: string, when: Date) {

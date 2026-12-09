@@ -15,6 +15,8 @@ export type Plan = {
   lastUsed: Date | null;
   mainClone?: boolean;
   session?: SessionDir;
+  // session-dir and claude-tmp: the project folder they belong to
+  cwd?: string;
   cwdError?: string;
   gitTrees?: string[];
   insideGitTree?: string;

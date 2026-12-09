@@ -35,7 +35,7 @@ function make(
 const idle = (daysLeft: number): Blocker => ({
   check: 'idle',
   status: 'fail',
-  text: 'used 5 d ago (threshold 7 d)',
+  text: 'used 5 d ago; cya waits 7 d after last use',
   remedies: ['ignore-age'],
   daysLeft,
 });
@@ -86,15 +86,15 @@ describe('MainScreen', () => {
   it('shows the groups, totals, small row, commands and progress of the sample screen', () => {
     const frame = open(sample).frame();
     expect(frame).toContain('6.3 GB found');
-    expect(frame).toContain('checking remotes… (2/9)');
-    expect(frame).toContain('● Safe now');
+    expect(frame).toMatch(/Checking remotes +█+░+ +2\/9/);
+    expect(frame).toContain('● Safe to delete');
     expect(frame).toContain('▸ 5 items');
-    expect(frame).toContain('◐ Safe soon (from 2 d)');
-    expect(frame).toContain('feat-3737-55dc50 · 677 MB · in 2 d');
+    expect(frame).toContain('◐ Used recently: safe to delete later');
+    expect(frame).toMatch(/worktree {7}feat-3737-55dc50 +677 MB · used 5 d ago · safe in 2 d/);
     expect(frame).toContain('+ 157 small Claude files · 9.4 MB');
-    expect(frame).toContain('◐ Your call');
-    expect(frame).toContain('○ Real risk');
-    expect(frame).toContain('✕ Keep');
+    expect(frame).toContain('◐ Check before deleting');
+    expect(frame).toContain('○ Risky: work could be lost');
+    expect(frame).toContain('✕ Keep: still needed');
     expect(frame).toContain('▶ Clean selection (0 items · 0 B)');
     expect(frame).toContain('▶ Check all online again');
   });
@@ -102,7 +102,7 @@ describe('MainScreen', () => {
   it('selects an item with space and updates the selection', async () => {
     const term = open(sample);
     await term.press(DOWN, DOWN, SPACE);
-    expect(term.frame()).toMatch(/> {3}\[x\] feat-3737-55dc50/);
+    expect(term.frame()).toMatch(/> {3}\[x\] worktree +feat-3737-55dc50/);
     expect(term.frame()).toContain('Selected: 1 item · 677 MB');
     expect(term.frame()).toContain('Clean selection (1 item · 677 MB)');
     expect(term.frame()).toContain('(age ignored)');
@@ -113,7 +113,7 @@ describe('MainScreen', () => {
     await term.press(DOWN, DOWN, DOWN);
     const frame = term.frame();
     expect(frame).toContain('/home/me/.agent/worktrees/feat-3737-5ac1ca');
-    expect(frame).toContain('✗ used 5 d ago (threshold 7 d)');
+    expect(frame).toContain('✗ used 5 d ago; cya waits 7 d after last use');
     expect(frame).toContain('? MR state unknown');
   });
 
@@ -131,19 +131,19 @@ describe('MainScreen', () => {
     const lines = (term.frame().match(/\n/g) ?? []).length + 1;
     expect(lines).toBeLessThan(30);
     await term.press(...Array<string>(60).fill(DOWN));
-    expect(term.frame()).toMatch(/> {3}\[ \] wt-059/);
+    expect(term.frame()).toMatch(/> {3}\[ \] worktree +wt-059/);
     await term.press(...Array<string>(40).fill(UP));
-    expect(term.frame()).toMatch(/> {3}\[ \] wt-019/);
+    expect(term.frame()).toMatch(/> {3}\[ \] worktree +wt-019/);
     await term.press(...Array<string>(50).fill(DOWN), LEFT);
-    expect(term.frame()).toMatch(/> ◐ Safe soon \(from 3 d\)/);
+    expect(term.frame()).toMatch(/> ◐ Used recently: safe to delete later/);
     expect(term.frame()).toContain('CleanYourAI');
   });
 
   it('shows the check count only once there is something to count', () => {
     const term = mountInTerminal(<Harness items={sample} total={0} />, { columns: 100, rows: 30 });
     mounted.push(term.unmount);
-    expect(term.frame()).toContain('checking remotes…');
-    expect(term.frame()).not.toContain('(0/0)');
+    expect(term.frame()).toContain('Checking remotes…');
+    expect(term.frame()).not.toContain('0/0');
   });
 
   it('swaps the screen for a notice under 80 columns and comes back when widened', async () => {
@@ -198,7 +198,7 @@ describe('MainScreen', () => {
     await short.press();
     await new Promise((r) => setTimeout(r, 50));
     await short.press(...Array<string>(20).fill(DOWN));
-    expect(short.frame()).toMatch(/> {3}\[ \] wt-19/);
+    expect(short.frame()).toMatch(/> {3}\[ \] worktree +wt-19/);
     expect((short.frame().match(/\n/g) ?? []).length + 1).toBeLessThan(16);
   });
 

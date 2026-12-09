@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { groupLabel, sanitize, truncate, truncateMiddle } from '../../src/ui/format.js';
-import { item } from './items.js';
+import {
+  groupLabel,
+  progressBar,
+  sanitize,
+  truncate,
+  truncateMiddle,
+} from '../../src/ui/format.js';
 
 describe('truncateMiddle', () => {
   it('keeps the start and the end of a long path within the width', () => {
@@ -45,16 +50,17 @@ describe('sanitize', () => {
 });
 
 describe('groupLabel', () => {
-  it('gives the days of the soonest item of the soon group as a lower bound', () => {
-    const at = (days: number) => ({
-      ...item('s', 'soon'),
-      blockers: [
-        { check: 'idle', status: 'fail' as const, text: 't', remedies: [], daysLeft: days },
-      ],
-    });
-    expect(groupLabel('soon', [at(5), at(2)])).toBe('◐ Safe soon (from 2 d)');
-    expect(groupLabel('soon', [at(1)])).toBe('◐ Safe soon (from 1 d)');
-    expect(groupLabel('soon', [item('s', 'soon')])).toBe('◐ Safe soon');
-    expect(groupLabel('risk', [])).toBe('○ Real risk');
+  it('names the reason of the recently used group', () => {
+    expect(groupLabel('soon')).toBe('◐ Used recently: safe to delete later');
+    expect(groupLabel('risk')).toBe('○ Risky: work could be lost');
+  });
+});
+
+describe('progressBar', () => {
+  it('fills in proportion and never overflows', () => {
+    expect(progressBar(0, 4, 8)).toBe('░░░░░░░░');
+    expect(progressBar(1, 4, 8)).toBe('██░░░░░░');
+    expect(progressBar(9, 4, 8)).toBe('████████');
+    expect(progressBar(0, 0, 4)).toBe('░░░░');
   });
 });

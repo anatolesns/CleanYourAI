@@ -1,8 +1,7 @@
-import { basename } from 'node:path';
 import { Box, Text } from 'ink';
 import { useMemo } from 'react';
 import type { Ctx } from '../../core/types.js';
-import { sanitize } from '../format.js';
+import { itemTitle, sanitize } from '../format.js';
 import { useClean, type CleanInput } from '../hooks/useClean.js';
 import { useFits } from '../hooks/useFits.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
@@ -21,7 +20,7 @@ export function CleanScreen({ ctx, ...input }: { ctx: Ctx } & Omit<CleanInput, '
   const names = useMemo(
     () =>
       new Map(
-        [...items, ...(plan?.steps.map((s) => s.item) ?? [])].map((i) => [i.id, basename(i.path)]),
+        [...items, ...(plan?.steps.map((s) => s.item) ?? [])].map((i) => [i.id, itemTitle(i)]),
       ),
     [items, plan],
   );

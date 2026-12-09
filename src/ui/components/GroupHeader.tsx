@@ -15,7 +15,7 @@ export function GroupHeader({
   width: number;
 }) {
   const fold = row.folded ? `▸ ${plural(row.count, 'item')}` : '';
-  const line = `${active ? '>' : ' '} ${groupLabel(row.group, row.items).padEnd(18)} ${formatBytes(row.bytes).padStart(8)}   ${fold}`;
+  const line = `${active ? '>' : ' '} ${groupLabel(row.group).padEnd(38)} ${formatBytes(row.bytes).padStart(8)}   ${fold}`;
   return (
     <Text color={COLORS[row.group]} wrap="truncate-end">
       {truncate(line.trimEnd(), width)}

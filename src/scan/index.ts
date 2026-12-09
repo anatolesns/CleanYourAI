@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { diskUsage } from '../core/size.js';
 import { itemId } from '../core/ids.js';
 import type { Ctx, Item } from '../core/types.js';
@@ -133,7 +133,12 @@ async function plan(
       k === null ? c : { kind: 'worktree', path: c.path, lastUsed: null, mainClone: k === 'main' },
     );
   }
-  for (const c of [...aged, ...tmp, ...temp]) await add(c);
+  // Claude names a project's temp folder like its session folder
+  const cwds = new Map(sessions.flatMap((s) => (s.cwd === null ? [] : [[basename(s.dir), s.cwd]])));
+  for (const c of [...aged, ...tmp, ...temp]) {
+    const cwd = c.kind === 'claude-tmp' ? cwds.get(basename(c.path)) : undefined;
+    await add({ ...c, ...(cwd !== undefined && { cwd }) });
+  }
   for (const s of sessions) {
     const state = s.cwd === null ? { missing: true } : await missingOrError(s.cwd);
     if (state.missing || state.error !== undefined)
@@ -142,6 +147,7 @@ async function plan(
         path: s.dir,
         lastUsed: s.lastActivity,
         session: s,
+        ...(s.cwd !== null && { cwd: s.cwd }),
         ...(state.error !== undefined && { cwdError: state.error }),
       });
   }
@@ -175,6 +181,7 @@ async function build(
       path: p.path,
       sizeBytes: size.bytes,
       partialSize: size.partial,
+      ...(p.cwd !== undefined && { cwd: p.cwd }),
       ...body,
     };
   });

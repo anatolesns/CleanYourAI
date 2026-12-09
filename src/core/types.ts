@@ -42,6 +42,8 @@ export interface Item {
   evidence: Evidence[];
   worktree?: WorktreeInfo;
   sessionDirs?: string[];
+  // session-dir and claude-tmp: the project folder they belong to
+  cwd?: string;
   group?: Group;
   blockers?: Blocker[];
 }

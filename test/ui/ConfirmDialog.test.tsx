@@ -54,7 +54,7 @@ describe('ConfirmDialog', () => {
     mounted.push(term.unmount);
     const lines = term.frame().split('\n');
     expect(lines.length).toBeLessThan(16);
-    expect(lines[0]).toContain('Delete w1 anyway?');
+    expect(lines[0]).toContain('Delete worktree w1 anyway?');
     expect(term.frame()).toContain('> [ No ]');
     expect(term.frame()).toMatch(/\+\d+ more/);
   });

@@ -98,8 +98,8 @@ describe('clean flow: run', () => {
     await until(() => term.frame().includes('Clean finished'), 'the summary');
     const frame = term.frame();
     expect(frame).toContain('2 done');
-    expect(frame).toContain('✓ a');
-    expect(frame).toContain('✓ b');
+    expect(frame).toContain('✓ worktree a');
+    expect(frame).toContain('✓ worktree b');
     expect(await exists(a)).toBe(false);
     expect(await exists(b)).toBe(false);
     expect((await journal(ctx)).map(([action]) => action)).toEqual([
@@ -117,12 +117,12 @@ describe('clean flow: run', () => {
     await term.press(RIGHT, ENTER);
     await until(() => term.frame().includes('anyway?'), 'the item confirmation');
     const frame = term.frame();
-    expect(frame).toContain('Delete local anyway?');
+    expect(frame).toContain('Delete worktree local anyway?');
     expect(frame).toContain('> [ No ]');
     expect(frame).not.toContain('> [ Yes ]');
     await term.press(ENTER);
     await until(() => term.frame().includes('Clean finished'), 'the summary');
-    expect(term.frame()).toContain('✗ local: not confirmed');
+    expect(term.frame()).toContain('✗ worktree local: not confirmed');
     expect(await exists(wt)).toBe(true);
     expect(await journal(ctx)).toEqual([]);
   });
@@ -140,12 +140,18 @@ describe('clean flow: run', () => {
       [await idOf(ctx, kept)]: {},
     });
     await term.press(RIGHT, ENTER);
-    await until(() => term.frame().includes('Delete kept anyway?'), 'the first confirmation');
+    await until(
+      () => term.frame().includes('Delete worktree kept anyway?'),
+      'the first confirmation',
+    );
     await term.press(ESC);
-    await until(() => term.frame().includes('Delete gone anyway?'), 'the second confirmation');
+    await until(
+      () => term.frame().includes('Delete worktree gone anyway?'),
+      'the second confirmation',
+    );
     await term.press(RIGHT, ENTER);
     await until(() => term.frame().includes('Clean finished'), 'the summary');
-    expect(term.frame()).toContain('✗ kept: not confirmed');
+    expect(term.frame()).toContain('✗ worktree kept: not confirmed');
     expect(await exists(kept)).toBe(true);
     expect(await exists(gone)).toBe(false);
   });
@@ -159,16 +165,16 @@ describe('clean flow: run', () => {
     await term.press(RIGHT, ENTER);
     await until(() => gate.held.length === 1, 'the first removal');
     // a selection keyed by ids does not promise an order
-    const first = /Cleaning 1\/2 · (a|b)/.exec(term.frame())?.[1] === 'b' ? 'b' : 'a';
+    const first = /Cleaning 1\/2 · worktree (a|b)/.exec(term.frame())?.[1] === 'b' ? 'b' : 'a';
     const second = first === 'a' ? 'b' : 'a';
-    expect(term.frame()).toContain(`Cleaning 1/2 · ${first}`);
+    expect(term.frame()).toContain(`Cleaning 1/2 · worktree ${first}`);
     await term.press(ESC);
     expect(term.frame()).toContain('finishing the current item');
     gate.held[0]?.();
     await until(() => term.frame().includes('Clean interrupted'), 'the summary');
     const frame = term.frame();
-    expect(frame).toContain(`✓ ${first}`);
-    expect(frame).toContain(`✗ ${second}: interrupted`);
+    expect(frame).toContain(`✓ worktree ${first}`);
+    expect(frame).toContain(`✗ worktree ${second}: interrupted`);
     expect(forceExit).not.toHaveBeenCalled();
     expect(gate.held).toHaveLength(1);
     expect(await exists(paths[first])).toBe(false);
@@ -236,7 +242,7 @@ describe('clean flow: screen and order', () => {
     gate.hold = true;
     await term.press(RIGHT, ENTER);
     await until(() => gate.held.length === 1, 'the first removal');
-    expect(term.frame()).toContain('Cleaning 1/2 · big');
+    expect(term.frame()).toContain('Cleaning 1/2 · worktree big');
     gate.hold = false;
     gate.held[0]?.();
     await until(() => term.frame().includes('Clean finished'), 'the summary');
@@ -254,19 +260,19 @@ describe('App', () => {
     });
     cleanups.push(() => term.unmount());
     await until(
-      () => term.frame().includes('Safe now') && !term.frame().includes('checking'),
+      () => term.frame().includes('Safe to delete') && !term.frame().includes('Checking remotes'),
       'the online scan',
     );
-    // unfold "Safe now", select the first item, move to the second
+    // unfold "Safe to delete", select the first item, move to the second
     await term.press(RIGHT, DOWN, SPACE, DOWN);
     const before = term.frame();
-    expect(before).toMatch(/> {3}\[ \] beta/);
+    expect(before).toMatch(/> {3}\[ \] worktree +beta/);
     await term.press(ENTER);
     expect(term.frame()).toContain('enter run   esc back');
     await term.press(ESC);
     const after = term.frame();
-    expect(after).toMatch(/> {3}\[ \] beta/);
-    expect(after).toMatch(/ {4}\[x\] alpha/);
+    expect(after).toMatch(/> {3}\[ \] worktree +beta/);
+    expect(after).toMatch(/ {4}\[x\] worktree +alpha/);
     expect(after).toContain('Selected: 1 item');
   });
 
@@ -279,7 +285,7 @@ describe('App', () => {
     });
     cleanups.push(() => term.unmount());
     await until(
-      () => term.frame().includes('Safe now') && !term.frame().includes('checking'),
+      () => term.frame().includes('Safe to delete') && !term.frame().includes('Checking remotes'),
       'the online scan',
     );
     await term.press(SPACE);
@@ -294,8 +300,8 @@ describe('App', () => {
     await until(
       () =>
         term.frame().includes('Selected: 0 items') &&
-        !term.frame().includes('Safe now') &&
-        !term.frame().includes('checking'),
+        !term.frame().includes('Safe to delete') &&
+        !term.frame().includes('Checking remotes'),
       'the rescan',
     );
     expect(await exists(alpha)).toBe(false);

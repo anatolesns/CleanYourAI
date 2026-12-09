@@ -32,7 +32,7 @@ function make(group: Group, blockers: Blocker[], evidence: Evidence[] = []): Ite
 const idle: Blocker = {
   check: 'idle',
   status: 'fail',
-  text: 'used 3 d ago (threshold 7 d)',
+  text: 'used 3 d ago; cya waits 7 d after last use',
   remedies: ['ignore-age'],
 };
 const handmade: Blocker = {

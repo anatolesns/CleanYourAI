@@ -1,8 +1,7 @@
-import { basename } from 'node:path';
 import { Box, Text } from 'ink';
 import type { Ctx, Item } from '../../core/types.js';
 import { formatBytes } from '../../output/text.js';
-import { sanitize } from '../format.js';
+import { itemTitle } from '../format.js';
 import { useActionMenu } from '../hooks/useActionMenu.js';
 import { useItemActions } from '../hooks/useItemActions.js';
 import { useFits } from '../hooks/useFits.js';
@@ -42,7 +41,7 @@ export function ActionMenu({
     <Box flexDirection="column" width={width}>
       <Text bold>
         {' '}
-        {sanitize(basename(item.path))} · {formatBytes(item.sizeBytes)}
+        {itemTitle(item)} · {formatBytes(item.sizeBytes)}
       </Text>
       {view.name === 'list' && <MenuList entries={entries} cursor={cursor} width={width - 1} />}
       {view.name === 'checking' && <Text dimColor> checking…</Text>}

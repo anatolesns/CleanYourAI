@@ -46,13 +46,13 @@ Keys: up/down move, left/right fold and unfold a group (and switch between butto
 
 Items are put in groups:
 
-- Safe now: verdict `safe`.
-- Safe soon (from N d): `check` where the only open point is that the item was used too recently; N is the days left before the idle threshold for the soonest item of the group (each item shows its own count).
-- Your call: `check` where every open point can be settled by you: used too recently, hand-made ignored files, merge request state unknown, or git trees to review.
-- Real risk: any other `check`: a commit on no remote, an origin repository that is gone or cannot be inspected, an unknown last use, an unknown working directory, or any other failed check not listed above. Selected one by one only.
-- Keep: verdict `keep` (for example uncommitted changes, a stash, a lock, an open merge request, or a process using it), never selectable.
+- Safe to delete: verdict `safe`.
+- Used recently: safe to delete later: `check` where the only open point is that the item was used too recently. Each item says when it was last used and in how many days it becomes safe (cya waits 7 d after the last use of a worktree, 30 d for other items).
+- Check before deleting: `check` where every open point can be settled by you: used too recently, hand-made ignored files, merge request state unknown, or git trees to review.
+- Risky: work could be lost: any other `check`: a commit on no remote, an origin repository that is gone or cannot be inspected, an unknown last use, an unknown working directory, or any other failed check not listed above. Selected one by one only.
+- Keep: still needed: verdict `keep` (for example uncommitted changes, a stash, a lock, an open merge request, or a process using it), never selectable.
 
-An item moves between groups when its facts change: time passes, you check online, you keep its hand-made files, or you mark a folder as rebuildable. Items under 1 MB are collapsed into one line per group. Skipped items are hidden behind a "Show N skipped items" line. Group selection is available for Safe now and Safe soon only.
+An item moves between groups when its facts change: time passes, you check online, you keep its hand-made files, or you mark a folder as rebuildable. Items under 1 MB are collapsed into one line per group. Skipped items are hidden behind a "Show N skipped items" line. Group selection is available for Safe to delete and Used recently only.
 
 Enter on an item opens its action menu. Entries depend on what blocks the item:
 
