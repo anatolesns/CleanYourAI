@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Blocker, Group, Item } from '../../src/core/types.js';
 import { MainScreen } from '../../src/ui/components/MainScreen.js';
 import { useUi } from '../../src/ui/hooks/useUi.js';
+import { BIG, BIG_WIDTH } from '../../src/ui/mascot.js';
 import { mountInTerminal } from './terminal.js';
 
 const MB = 1_000_000;
@@ -62,10 +63,18 @@ const sample: Item[] = [
   make('kept', 'keep', 569 * MB),
 ];
 
-function Harness({ items, total = 9 }: { items: Item[]; total?: number }) {
+function Harness({
+  items,
+  total = 9,
+  status = 'ready',
+}: {
+  items: Item[];
+  total?: number;
+  status?: 'loading' | 'ready';
+}) {
   const { state, rows } = useUi(items, 0, () => undefined);
   const scan = {
-    status: 'ready' as const,
+    status,
     items,
     skipped: 0,
     progress: { done: total === 0 ? 0 : 2, total },
@@ -226,5 +235,98 @@ describe('MainScreen', () => {
     expect(lines.every((l) => stringWidth(l) <= 80)).toBe(true);
     expect(term.frame()).toContain('…');
     expect(term.frame()).not.toContain('\uFFFD');
+  });
+
+  it('shows the splash while the first scan has no item', () => {
+    const term = mountInTerminal(<Harness items={[]} total={0} status="loading" />, {
+      columns: 100,
+      rows: 30,
+    });
+    mounted.push(term.unmount);
+    const frame = term.frame();
+    expect(frame).toContain(BIG[1]?.trim());
+    expect(frame).toContain('CleanYourAI');
+    expect(frame).toContain('Checking remotes…');
+    expect(frame).not.toContain('found');
+  });
+
+  it('leaves the splash as soon as items arrive while remotes are still checked', () => {
+    const term = mountInTerminal(<Harness items={sample} status="loading" />, {
+      columns: 100,
+      rows: 30,
+    });
+    mounted.push(term.unmount);
+    expect(term.frame()).toContain('6.3 GB found');
+    expect(term.frame()).toContain('● Safe to delete');
+    // the splash title stands alone on its line
+    expect(term.frame()).not.toMatch(/^\s+CleanYourAI\s*$/m);
+  });
+
+  it('fills the whole terminal with the splash, hiding what was above', () => {
+    for (const [columns, rows] of [
+      [80, 16],
+      [117, 40],
+    ] as const) {
+      const term = mountInTerminal(<Harness items={[]} total={0} status="loading" />, {
+        columns,
+        rows,
+      });
+      mounted.push(term.unmount);
+      const lines = term.frame().split('\n');
+      expect(lines).toHaveLength(rows - 1);
+      expect(term.frame()).toContain(BIG[1]?.trim());
+      expect(lines.every((l) => stringWidth(l) <= columns)).toBe(true);
+    }
+  });
+
+  // the six lines of the robot's body, then the detail rule holding its feet
+  const robot = (frame: string) => {
+    const lines = frame.split('\n');
+    const rule = lines.findIndex((l) => l.includes('─'.repeat(20)));
+    return { lines, body: lines.slice(rule - 6, rule), rule: lines[rule] ?? '' };
+  };
+  const col = (line: string, part: string) => stringWidth(line.slice(0, line.indexOf(part)));
+  const feet = (BIG.at(-1) ?? '').replaceAll(' ', '─');
+  const whole = (frame: string) => {
+    const { body, rule } = robot(frame);
+    body.forEach((line, i) => expect(line.trimEnd().endsWith(BIG[i]?.trimEnd() ?? '?')).toBe(true));
+    expect(rule.endsWith(feet)).toBe(true);
+    // every body line starts at the column where the feet start in the rule
+    const left = stringWidth(rule) - BIG_WIDTH;
+    body.forEach((line, i) => {
+      const drawn = BIG[i] ?? '';
+      expect(col(line, drawn.trim()) - (drawn.length - drawn.trimStart().length)).toBe(left);
+    });
+  };
+
+  it('keeps the large robot on the detail rule after the scan', async () => {
+    const term = open(sample);
+    await term.press(...OPEN_SOON, DOWN);
+    whole(term.frame());
+  });
+
+  it('stays whole under a long list at 80 columns', async () => {
+    const many = Array.from({ length: 183 }, (_, i) =>
+      make(`wt-${String(i).padStart(3, '0')}`, 'soon', (500 - i) * MB, [
+        { ...idle(3), text: `used 5 d ago; ${'a very long reason '.repeat(5)}` },
+      ]),
+    );
+    const term = open(many, 80, 24);
+    await term.press(RIGHT, ...Array<string>(20).fill(DOWN));
+    const { lines, body } = robot(term.frame());
+    expect(lines.every((l) => stringWidth(l) <= 80)).toBe(true);
+    expect(body[3]).toMatch(/wt-\d+.*▐ ▀▀ {3}▀▀ ▌\s*$/);
+    whole(term.frame());
+  });
+
+  it('fits whole in the smallest terminal, over the title when it must', async () => {
+    const term = open(sample, 80, 16);
+    await term.press(...OPEN_SOON);
+    whole(term.frame());
+    expect(term.frame().split('\n').length).toBeLessThan(16);
+  });
+
+  it('shows with a list shorter than the screen', () => {
+    whole(open([make('only', 'now', 5 * MB)]).frame());
   });
 });

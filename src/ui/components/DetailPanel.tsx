@@ -4,12 +4,22 @@ import type { Item } from '../../core/types.js';
 import { kindText } from '../../output/describe.js';
 import { formatBytes } from '../../output/text.js';
 import { itemTitle, sanitize, truncate, truncateMiddle } from '../format.js';
+import { MascotLine } from './MascotLine.js';
 
 export const DETAIL_LINES = 6;
 const MAX_BLOCKERS = DETAIL_LINES - 3;
 
-export function DetailPanel({ item, width }: { item: Item | null; width: number }) {
-  const rule = '─'.repeat(Math.max(0, width - 2));
+export function DetailPanel({
+  item,
+  width,
+  ruleEnd = '',
+}: {
+  item: Item | null;
+  width: number;
+  // drawn at the right end of the rule (the robot's feet)
+  ruleEnd?: string;
+}) {
+  const rule = '─'.repeat(Math.max(0, width - 2 - stringWidth(ruleEnd)));
   const blockers = item?.blockers ?? [];
   const shown = blockers.length > MAX_BLOCKERS ? MAX_BLOCKERS - 1 : blockers.length;
   const size = formatBytes(item?.sizeBytes ?? 0);
@@ -17,7 +27,10 @@ export function DetailPanel({ item, width }: { item: Item | null; width: number 
   const room = Math.max(10, width - stringWidth(name) - size.length - 8);
   return (
     <Box flexDirection="column" height={DETAIL_LINES}>
-      <Text dimColor>{rule}</Text>
+      <Box>
+        <Text dimColor>{rule}</Text>
+        <MascotLine line={ruleEnd} />
+      </Box>
       {item !== null && (
         <>
           <Text wrap="truncate-end">

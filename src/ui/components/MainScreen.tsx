@@ -1,17 +1,20 @@
 import { Box, Text } from 'ink';
-import { useMemo } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { formatBytes } from '../../output/text.js';
-import { selectionTotals } from '../format.js';
+import { selectionTotals, truncate } from '../format.js';
 import { useFits } from '../hooks/useFits.js';
-import { useViewport } from '../hooks/useViewport.js';
 import type { Scan } from '../hooks/useScan.js';
+import { useViewport } from '../hooks/useViewport.js';
+import { BIG, BIG_WIDTH } from '../mascot.js';
 import type { UiState } from '../state/reducer.js';
 import { rowKey, type Row } from '../state/rows.js';
 import { DETAIL_LINES, DetailPanel } from './DetailPanel.js';
 import { Footer } from './Footer.js';
+import { MascotLine } from './MascotLine.js';
 import { NarrowNotice } from './NarrowNotice.js';
 import { RowLine } from './RowLine.js';
 import { ScanStatus } from './ScanStatus.js';
+import { Splash } from './Splash.js';
 
 // header, footer rule + selection + keys, and one spare line so Ink never clears the screen
 const CHROME_LINES = 1 + 3 + 1;
@@ -39,32 +42,77 @@ export function MainScreen({
   if (!fits) {
     return <NarrowNotice narrow={narrow} />;
   }
+  if (scan.status === 'loading' && scan.items.length === 0) {
+    return <Splash scan={scan} columns={columns} rows={termRows} />;
+  }
 
+  // every line above the detail rule; the robot's body takes the right end of the last ones
+  const lines: { key: string; render: (width: number) => ReactNode }[] = [
+    {
+      key: 'title',
+      render: (width) => (
+        <Text bold wrap="truncate-end">
+          {truncate(` CleanYourAI — ${formatBytes(total)} found`, width)}
+        </Text>
+      ),
+    },
+    ...(statusLines === 0
+      ? []
+      : [
+          {
+            key: 'status',
+            render: (width: number) => (
+              <ScanStatus
+                loading={scan.status === 'loading'}
+                progress={progress}
+                error={error}
+                width={width}
+              />
+            ),
+          },
+        ]),
+    ...Array.from({ length: height }, (_, i) => {
+      const row = rows[start + i];
+      return row === undefined
+        ? { key: `blank:${i}`, render: () => <Text> </Text> }
+        : {
+            key: rowKey(row),
+            render: (width: number) => (
+              <RowLine
+                row={row}
+                active={start + i === state.cursor}
+                selected={state.selected}
+                selection={selection}
+                skipped={scan.skipped}
+                showSkipped={state.showSkipped}
+                width={width}
+              />
+            ),
+          };
+    }),
+  ];
+  const body = BIG.slice(0, -1);
+  const first = lines.length - body.length;
+  const beside = columns - 2 - BIG_WIDTH;
   const current = rows[state.cursor];
   return (
     <Box flexDirection="column" width={columns}>
-      <Text bold> CleanYourAI — {formatBytes(total)} found</Text>
-      <ScanStatus
-        loading={scan.status === 'loading'}
-        progress={progress}
-        error={error}
-        width={columns - 1}
+      {lines.map((line, i) => {
+        const part = body[i - first];
+        return part === undefined ? (
+          <Fragment key={line.key}>{line.render(columns - 1)}</Fragment>
+        ) : (
+          <Box key={line.key}>
+            <Box width={beside}>{line.render(beside)}</Box>
+            <MascotLine line={part} />
+          </Box>
+        );
+      })}
+      <DetailPanel
+        item={current?.kind === 'item' ? current.item : null}
+        width={columns}
+        ruleEnd={(BIG.at(-1) ?? '').replaceAll(' ', '─')}
       />
-      <Box flexDirection="column" height={height}>
-        {rows.slice(start, start + height).map((row, i) => (
-          <RowLine
-            key={rowKey(row)}
-            row={row}
-            active={start + i === state.cursor}
-            selected={state.selected}
-            selection={selection}
-            skipped={scan.skipped}
-            showSkipped={state.showSkipped}
-            width={columns - 1}
-          />
-        ))}
-      </Box>
-      <DetailPanel item={current?.kind === 'item' ? current.item : null} width={columns} />
       <Footer selection={selection} width={columns} />
     </Box>
   );
