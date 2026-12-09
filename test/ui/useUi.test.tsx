@@ -54,8 +54,8 @@ describe('useUi', () => {
     const onCheckAll = vi.fn();
     const view = render(<Probe items={items} onCheckAll={onCheckAll} />);
     await tick();
-    // group:now, group:soon, item:s1, item:s2, command:clean, command:check-all
-    await press(view.stdin, DOWN, DOWN, DOWN, DOWN, DOWN, '\r');
+    // group:now, item:n1, group:soon, command:clean, command:check-all
+    await press(view.stdin, DOWN, DOWN, DOWN, DOWN, '\r');
     expect(view.lastFrame()).toContain('"at":"command:check-all"');
     expect(onCheckAll).toHaveBeenCalledTimes(1);
     await press(view.stdin, '\u001B');
@@ -66,7 +66,7 @@ describe('useUi', () => {
   it('keeps the cursor on the same item when the items change', async () => {
     const view = render(<Probe items={items} onCheckAll={() => undefined} />);
     await tick();
-    await press(view.stdin, DOWN, DOWN, DOWN, ' ');
+    await press(view.stdin, DOWN, DOWN, RIGHT, DOWN, DOWN, ' ');
     expect(view.lastFrame()).toContain('"at":"item:s2"');
     view.rerender(
       <Probe items={[item('s2', 'risk', 2_000_000), ...items.slice(1, 2)]} onCheckAll={() => {}} />,

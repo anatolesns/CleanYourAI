@@ -35,7 +35,8 @@ export type UiAction =
 export function initialUiState(): UiState {
   return {
     cursor: 0,
-    folded: { now: true, soon: false, decide: true, risk: true, keep: true },
+    // only what is safe to delete now opens at start
+    folded: { now: false, soon: true, decide: true, risk: true, keep: true },
     smallOpen: { now: false, soon: false, decide: false, risk: false, keep: false },
     selected: {},
     showSkipped: false,

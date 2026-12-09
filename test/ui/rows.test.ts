@@ -72,6 +72,7 @@ describe('buildRows', () => {
     const rows = buildRows([item('a', 'now'), item('b', 'risk')], initialUiState(), 0);
     expect(rows.map(rowKey)).toEqual([
       'group:now',
+      'item:a',
       'group:risk',
       'command:clean',
       'command:check-all',

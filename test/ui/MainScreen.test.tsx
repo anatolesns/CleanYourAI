@@ -10,6 +10,9 @@ const UP = '\u001B[A';
 const DOWN = '\u001B[B';
 const LEFT = '\u001B[D';
 const SPACE = ' ';
+const RIGHT = '\u001B[C';
+// fold the safe group open at start, then open the recently used one
+const OPEN_SOON = [LEFT, DOWN, RIGHT];
 
 function make(
   id: string,
@@ -83,8 +86,17 @@ function open(items: Item[], columns = 100, rows = 30) {
 }
 
 describe('MainScreen', () => {
-  it('shows the groups, totals, small row, commands and progress of the sample screen', () => {
+  it('opens only the safe to delete group at start', () => {
     const frame = open(sample).frame();
+    expect(frame).toMatch(/> ● Safe to delete +44 MB\n.*chat history +orphan-0/);
+    expect(frame).toMatch(/◐ Used recently: safe to delete later +[\d.]+ GB +▸ 159 items/);
+    expect(frame).not.toContain('feat-3737-55dc50');
+  });
+
+  it('shows the groups, totals, small row, commands and progress of the sample screen', async () => {
+    const term = open(sample);
+    await term.press(...OPEN_SOON);
+    const frame = term.frame();
     expect(frame).toContain('6.3 GB found');
     expect(frame).toMatch(/Checking remotes +█+░+ +2\/9/);
     expect(frame).toContain('● Safe to delete');
@@ -101,7 +113,7 @@ describe('MainScreen', () => {
 
   it('selects an item with space and updates the selection', async () => {
     const term = open(sample);
-    await term.press(DOWN, DOWN, SPACE);
+    await term.press(...OPEN_SOON, DOWN, SPACE);
     expect(term.frame()).toMatch(/> {3}\[x\] worktree +feat-3737-55dc50/);
     expect(term.frame()).toContain('Selected: 1 item · 677 MB');
     expect(term.frame()).toContain('Clean selection (1 item · 677 MB)');
@@ -110,7 +122,7 @@ describe('MainScreen', () => {
 
   it('shows the blockers of the item under the cursor in the detail panel', async () => {
     const term = open(sample);
-    await term.press(DOWN, DOWN, DOWN);
+    await term.press(...OPEN_SOON, DOWN, DOWN);
     const frame = term.frame();
     expect(frame).toContain('/home/me/.agent/worktrees/feat-3737-5ac1ca');
     expect(frame).toContain('✗ used 5 d ago; cya waits 7 d after last use');
@@ -128,6 +140,7 @@ describe('MainScreen', () => {
       make(`wt-${String(i).padStart(3, '0')}`, 'soon', (500 - i) * MB, [idle(3)]),
     );
     const term = open(many, 100, 30);
+    await term.press(RIGHT);
     const lines = (term.frame().match(/\n/g) ?? []).length + 1;
     expect(lines).toBeLessThan(30);
     await term.press(...Array<string>(60).fill(DOWN));
@@ -180,7 +193,7 @@ describe('MainScreen', () => {
     ]);
     evil.path = '/w/evil\u001B[2Jname\u0085';
     const term = open([evil]);
-    await term.press(DOWN);
+    await term.press(RIGHT, DOWN);
     const frame = term.frame();
     expect(frame).toContain('evil?[2Jname?');
     expect(frame).toContain('bad?]0;title? text');
@@ -197,7 +210,7 @@ describe('MainScreen', () => {
     short.resize(100, 16);
     await short.press();
     await new Promise((r) => setTimeout(r, 50));
-    await short.press(...Array<string>(20).fill(DOWN));
+    await short.press(RIGHT, ...Array<string>(20).fill(DOWN));
     expect(short.frame()).toMatch(/> {3}\[ \] worktree +wt-19/);
     expect((short.frame().match(/\n/g) ?? []).length + 1).toBeLessThan(16);
   });
@@ -208,7 +221,7 @@ describe('MainScreen', () => {
     ]);
     wide.path = `/home/me/${'日本語-😀/'.repeat(20)}終わり`;
     const term = open([wide], 80);
-    await term.press(DOWN);
+    await term.press(RIGHT, DOWN);
     const lines = term.frame().split('\n');
     expect(lines.every((l) => stringWidth(l) <= 80)).toBe(true);
     expect(term.frame()).toContain('…');

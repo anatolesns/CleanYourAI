@@ -268,3 +268,15 @@ describe('reducer: interrupt and back', () => {
     });
   });
 });
+
+describe('initialUiState', () => {
+  it('opens only the safe to delete group', () => {
+    expect(initialUiState().folded).toEqual({
+      now: false,
+      soon: true,
+      decide: true,
+      risk: true,
+      keep: true,
+    });
+  });
+});
