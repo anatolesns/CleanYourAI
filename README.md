@@ -2,6 +2,8 @@
 
 `cya` lists and safely cleans the leftovers of AI coding agents on Linux: stale git worktrees, session folders, temporary files and caches. Every item gets a verdict, and nothing is removed without a preview and a confirmation.
 
+![The cya terminal interface: groups of leftovers by risk, with the pink mascot](assets/screenshot.png)
+
 ## Install
 
 ```sh
