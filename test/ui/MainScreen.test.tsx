@@ -39,7 +39,7 @@ function make(
 const idle = (daysLeft: number): Blocker => ({
   check: 'idle',
   status: 'fail',
-  text: 'used 5 d ago; cya waits 7 d after last use',
+  text: 'used 5 d ago, cya waits 7 days after last use',
   remedies: ['ignore-age'],
   daysLeft,
 });
@@ -134,7 +134,7 @@ describe('MainScreen', () => {
     await term.press(...OPEN_SOON, DOWN, DOWN);
     const frame = term.frame();
     expect(frame).toContain('/home/me/.agent/worktrees/feat-3737-5ac1ca');
-    expect(frame).toContain('✗ used 5 d ago; cya waits 7 d after last use');
+    expect(frame).toContain('✗ used 5 d ago, cya waits 7 days after last use');
     expect(frame).toContain('? MR state unknown');
   });
 

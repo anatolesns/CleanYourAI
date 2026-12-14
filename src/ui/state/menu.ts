@@ -30,7 +30,7 @@ export function menuEntries(item: Item, selected: boolean, settings: Settings): 
   }
   const idle = having('ignore-age')[0];
   if (selectable && idle !== undefined) {
-    const used = sanitize(idle.text.replace(/;.*$/, ''));
+    const used = sanitize(idle.text.replace(/,.*$/, ''));
     entries.push({
       kind: 'choose',
       label: `Delete anyway and select (${used})`,

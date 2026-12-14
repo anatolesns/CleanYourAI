@@ -42,11 +42,16 @@ describe('classify', () => {
       {
         check: 'idle',
         status: 'fail',
-        text: 'used 5 d ago; cya waits 7 d after last use',
+        text: 'used 5 d ago, cya waits 7 days after last use',
         remedies: ['ignore-age'],
         daysLeft: 2,
       },
     ]);
+  });
+
+  it('says "1 day" when cya waits a single day', () => {
+    const r = classify(item('check', [bad('idle')]), { ...DEFAULT_SETTINGS, worktreeDays: 1 }, now);
+    expect(r.blockers[0]?.text).toBe('used 5 d ago, cya waits 1 day after last use');
   });
 
   it('idle fail + review unknown -> decide', () => {
@@ -146,7 +151,7 @@ describe('classify', () => {
 
   it('git-temp idle fail text uses the detector threshold', () => {
     const r = run(item('check', [bad('idle')], { kind: 'git-temp', lastUsed: daysAgo(0) }));
-    expect(r.blockers[0]?.text).toBe('used 0h ago; cya waits 1h after last use');
+    expect(r.blockers[0]?.text).toBe('used 0h ago, cya waits 1h after last use');
     const e = agedVerdict(
       { lastUsed: new Date(daysAgo(0)), inUse: false, maxAgeDays: 30, maxAgeHours: GIT_TEMP_HOURS },
       now,

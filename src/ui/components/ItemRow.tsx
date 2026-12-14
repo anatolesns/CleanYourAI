@@ -26,7 +26,7 @@ export function ItemRow({
   const why =
     days === null
       ? reason
-      : `${reason?.replace(/;.*$/, '') ?? 'used recently'} · safe in ${days} d`;
+      : `${reason?.replace(/,.*$/, '') ?? 'used recently'} · safe in ${days} d`;
   const box = item.group === 'keep' ? '   ' : choice === undefined ? '[ ]' : '[x]';
   const notes = [choice?.ignoreAge && '(age ignored)', choice?.keepFiles && '(keeps files)'];
   const head = `${active ? '>' : ' '}   ${box} ${pad(kindLabel(item), LABEL_WIDTH)} ${pad(itemName(item), NAME_WIDTH)}`;
