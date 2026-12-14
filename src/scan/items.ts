@@ -91,14 +91,14 @@ export function plainItem(
     const { cwd, memoryFiles } = p.session;
     const orphan = cwd !== null && p.cwdError === undefined;
     const cwdEvidence: Evidence = orphan
-      ? { check: 'cwd', status: 'ok', detail: `working directory ${cwd} no longer exists` }
+      ? { check: 'cwd', status: 'ok', detail: `folder ${cwd} no longer exists` }
       : {
           check: 'cwd',
           status: 'unknown',
           detail:
             p.cwdError === undefined
-              ? 'working directory not recorded'
-              : `cannot check working directory ${cwd} (${p.cwdError})`,
+              ? 'folder these chats ran in is not recorded'
+              : `cannot check if folder ${cwd} still exists (${p.cwdError})`,
         };
     evidence = [
       cwdEvidence,

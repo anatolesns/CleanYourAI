@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../../src/core/types.js';
-import { displayName, kindLabel, kindText } from '../../src/output/describe.js';
+import { displayName, kindLabel, kindText, safeReason } from '../../src/output/describe.js';
 
 const HOME = '/home/me';
 
@@ -67,5 +67,28 @@ describe('kindText', () => {
     expect(kindText(of('session-dir', '/p', { cwd: '/gone' }))).toBe(
       'Claude Code conversations run in /gone',
     );
+    expect(kindText(of('session-dir', '/p'))).toBe('Claude Code conversations');
+  });
+});
+
+describe('safeReason', () => {
+  const chats = (verdict: Item['verdict'], extra: Partial<Item> = {}) => ({
+    ...of('session-dir', '/p', { cwd: '/home/me/feat-1', ...extra }),
+    verdict,
+    evidence: extra.evidence ?? [],
+  });
+
+  it('says a chat history is safe because its folder was deleted', () => {
+    expect(safeReason(chats('safe'))).toBe('that folder was deleted, so these chats are leftovers');
+    const memory = { check: 'memory', status: 'ok' as const, detail: '1 memory file' };
+    expect(safeReason(chats('safe', { evidence: [memory] }))).toBe(
+      'that folder was deleted, so these chats are leftovers (memory is kept)',
+    );
+  });
+
+  it('gives no reason for other verdicts, kinds or an unknown folder', () => {
+    expect(safeReason(chats('keep'))).toBeNull();
+    expect(safeReason({ ...chats('safe'), cwd: undefined })).toBeNull();
+    expect(safeReason({ ...chats('safe'), kind: 'claude-tmp' })).toBeNull();
   });
 });

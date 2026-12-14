@@ -87,7 +87,7 @@ export function kindText(item: Described): string {
     }
     case 'session-dir':
       return item.cwd === undefined
-        ? 'Claude Code conversations of an unknown folder'
+        ? 'Claude Code conversations'
         : `Claude Code conversations run in ${item.cwd}`;
     case 'claude-aged':
       return agedFolder(item)?.text ?? 'File Claude Code keeps in ~/.claude';
@@ -100,4 +100,13 @@ export function kindText(item: Described): string {
     case 'user-dir':
       return 'Folder in a source you added with cya add';
   }
+}
+
+// Why a safe item can go, when the description alone does not say it
+export function safeReason(
+  item: Pick<Item, 'kind' | 'verdict' | 'cwd' | 'evidence'>,
+): string | null {
+  if (item.verdict !== 'safe' || item.kind !== 'session-dir' || item.cwd === undefined) return null;
+  const memory = item.evidence.some((e) => e.check === 'memory');
+  return `that folder was deleted, so these chats are leftovers${memory ? ' (memory is kept)' : ''}`;
 }

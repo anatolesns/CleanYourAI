@@ -98,7 +98,10 @@ describe('scan', () => {
     const byPath = Object.fromEntries(items.map((i) => [i.path, i]));
     expect(byPath[orphan]?.kind).toBe('session-dir');
     expect(byPath[orphan]?.verdict).toBe('safe');
-    expect(byPath[orphan]?.evidence[0]?.check).toBe('cwd');
+    expect(byPath[orphan]?.evidence[0]).toMatchObject({
+      check: 'cwd',
+      detail: 'folder /nonexistent/gone no longer exists',
+    });
     expect(byPath[unknown]?.verdict).toBe('check');
     expect(byPath[attached]).toBeUndefined();
     expect(byPath[pushed]?.sessionDirs).toEqual([attached]);

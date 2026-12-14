@@ -51,6 +51,17 @@ function toBlocker(item: Item, e: Evidence, settings: Settings, now: Date): Bloc
         : { check: e.check, status, text: e.detail, remedies: [] };
     case 'in-use':
       return { check: e.check, status, text: e.detail, remedies: ['show-process'] };
+    // The folder is already on the line above, in the item description
+    case 'cwd':
+      return {
+        check: e.check,
+        status,
+        text:
+          item.cwd === undefined
+            ? 'their folder is not recorded: cannot tell if it was deleted'
+            : 'cannot check if that folder still exists',
+        remedies: [],
+      };
     default:
       return { check: e.check, status, text: e.detail, remedies: [] };
   }

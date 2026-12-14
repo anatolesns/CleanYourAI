@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 import stringWidth from 'string-width';
 import type { Item } from '../../core/types.js';
-import { kindText } from '../../output/describe.js';
+import { kindText, safeReason } from '../../output/describe.js';
 import { formatBytes } from '../../output/text.js';
 import { itemTitle, sanitize, truncate, truncateMiddle } from '../format.js';
 import { MascotLine } from './MascotLine.js';
@@ -21,6 +21,7 @@ export function DetailPanel({
 }) {
   const rule = '─'.repeat(Math.max(0, width - 2 - stringWidth(ruleEnd)));
   const blockers = item?.blockers ?? [];
+  const reason = item === null ? null : safeReason(item);
   const shown = blockers.length > MAX_BLOCKERS ? MAX_BLOCKERS - 1 : blockers.length;
   const size = formatBytes(item?.sizeBytes ?? 0);
   const name = item === null ? '' : itemTitle(item);
@@ -39,6 +40,9 @@ export function DetailPanel({
           <Text wrap="truncate-end" dimColor>
             {truncate(`   ${sanitize(kindText(item))}`, width)}
           </Text>
+          {reason !== null && blockers.length === 0 && (
+            <Text wrap="truncate-end">{truncate(`   ✓ ${reason}`, width)}</Text>
+          )}
           {blockers.slice(0, shown).map((b, i) => (
             <Text key={`${i}:${b.check}`} wrap="truncate-end">
               {truncate(`   ${b.status === 'fail' ? '✗' : '?'} ${sanitize(b.text)}`, width)}

@@ -84,6 +84,17 @@ describe('classify', () => {
     });
   });
 
+  it('cwd unknown: blocker text leaves out the folder already shown above', () => {
+    const chats = { kind: 'session-dir' as const };
+    expect(run(item('check', [bad('cwd', 'unknown')], chats)).blockers[0]?.text).toBe(
+      'their folder is not recorded: cannot tell if it was deleted',
+    );
+    expect(
+      run(item('check', [bad('cwd', 'unknown')], { ...chats, cwd: '/home/me/feat-1' })).blockers[0]
+        ?.text,
+    ).toBe('cannot check if that folder still exists');
+  });
+
   it('repo unknown -> risk without remedy', () => {
     const r = run(item('check', [bad('repo', 'unknown')]));
     expect(r.group).toBe('risk');
