@@ -1,6 +1,8 @@
 import type { Ctx } from '../../core/types.js';
 import { useScan } from '../hooks/useScan.js';
+import { useMascotPose } from '../hooks/useMascotPose.js';
 import { useUi } from '../hooks/useUi.js';
+import { moodOf } from '../state/mascot.js';
 import { ActionMenu } from './ActionMenu.js';
 import { CleanScreen } from './CleanScreen.js';
 import { MainScreen } from './MainScreen.js';
@@ -21,6 +23,14 @@ export function App({
     scan.setIncludeSkipped,
   );
   const { screen } = state;
+  // kept here, above the screens, so a clean that just ended is still seen on return
+  const pose = useMascotPose({
+    active: screen.name === 'main',
+    mood: moodOf(rows[state.cursor]),
+    checking: scan.progress !== null || scan.status === 'loading',
+    selected: Object.keys(state.selected).length,
+    cleans: state.cleans,
+  });
   const opened = screen.name === 'menu' ? scan.items.find((i) => i.id === screen.id) : undefined;
   if (opened !== undefined) {
     return (
@@ -49,5 +59,5 @@ export function App({
       />
     );
   }
-  return <MainScreen scan={scan} state={state} rows={rows} />;
+  return <MainScreen scan={scan} state={state} rows={rows} pose={pose} />;
 }

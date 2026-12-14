@@ -20,6 +20,8 @@ export interface UiState {
   selected: Record<string, Choice>;
   showSkipped: boolean;
   screen: Screen;
+  // cleans that removed something, so the mascot can rejoice
+  cleans: number;
 }
 
 export type UiAction =
@@ -41,6 +43,7 @@ export function initialUiState(): UiState {
     selected: {},
     showSkipped: false,
     screen: { name: 'main' },
+    cleans: 0,
   };
 }
 
@@ -161,7 +164,11 @@ export function reducer(state: UiState, action: UiAction, rows: Row[]): UiState 
   }
   if (action.type === 'cleanClosed') {
     if (state.screen.name !== 'clean') return state;
-    return { ...state, screen: { name: 'main' }, ...(action.cleaned && { selected: {} }) };
+    return {
+      ...state,
+      screen: { name: 'main' },
+      ...(action.cleaned && { selected: {}, cleans: state.cleans + 1 }),
+    };
   }
   // Ctrl-C is a plain escape outside a clean; during one the clean flow handles it
   if (action.type === 'escape' || action.type === 'interrupt') {

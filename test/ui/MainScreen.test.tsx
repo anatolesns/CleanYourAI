@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Blocker, Group, Item } from '../../src/core/types.js';
 import { MainScreen } from '../../src/ui/components/MainScreen.js';
 import { useUi } from '../../src/ui/hooks/useUi.js';
-import { BIG, BIG_WIDTH } from '../../src/ui/mascot.js';
+import { BIG, BIG_WIDTH, drawMascot, type Pose } from '../../src/ui/mascot.js';
+import { moodOf } from '../../src/ui/state/mascot.js';
 import { mountInTerminal } from './terminal.js';
 
 const MB = 1_000_000;
@@ -67,10 +68,12 @@ function Harness({
   items,
   total = 9,
   status = 'ready',
+  jump = false,
 }: {
   items: Item[];
   total?: number;
   status?: 'loading' | 'ready';
+  jump?: boolean;
 }) {
   const { state, rows } = useUi(items, 0, () => undefined);
   const scan = {
@@ -80,7 +83,9 @@ function Harness({
     progress: { done: total === 0 ? 0 : 2, total },
     error: null,
   };
-  return <MainScreen scan={scan} state={state} rows={rows} />;
+  // a still pose: the mood follows the cursor, the clock is tested in useMascotPose
+  const pose: Pose = { mood: moodOf(rows[state.cursor]), antenna: 'right', blink: false, jump };
+  return <MainScreen scan={scan} state={state} rows={rows} pose={pose} />;
 }
 
 const mounted: Array<() => void> = [];
@@ -287,14 +292,17 @@ describe('MainScreen', () => {
   };
   const col = (line: string, part: string) => stringWidth(line.slice(0, line.indexOf(part)));
   const feet = (BIG.at(-1) ?? '').replaceAll(' ', '─');
-  const whole = (frame: string) => {
+  const whole = (frame: string, mood: Pose['mood']) => {
+    const drawing = drawMascot({ mood, antenna: 'right', blink: false, jump: false });
     const { body, rule } = robot(frame);
-    body.forEach((line, i) => expect(line.trimEnd().endsWith(BIG[i]?.trimEnd() ?? '?')).toBe(true));
+    body.forEach((line, i) =>
+      expect(line.trimEnd().endsWith(drawing[i]?.trimEnd() ?? '?')).toBe(true),
+    );
     expect(rule.endsWith(feet)).toBe(true);
     // every body line starts at the column where the feet start in the rule
     const left = stringWidth(rule) - BIG_WIDTH;
     body.forEach((line, i) => {
-      const drawn = BIG[i] ?? '';
+      const drawn = drawing[i] ?? '';
       expect(col(line, drawn.trim()) - (drawn.length - drawn.trimStart().length)).toBe(left);
     });
   };
@@ -302,7 +310,7 @@ describe('MainScreen', () => {
   it('keeps the large robot on the detail rule after the scan', async () => {
     const term = open(sample);
     await term.press(...OPEN_SOON, DOWN);
-    whole(term.frame());
+    whole(term.frame(), 'sleepy');
   });
 
   it('stays whole under a long list at 80 columns', async () => {
@@ -316,17 +324,34 @@ describe('MainScreen', () => {
     const { lines, body } = robot(term.frame());
     expect(lines.every((l) => stringWidth(l) <= 80)).toBe(true);
     expect(body[3]).toMatch(/wt-\d+.*▐ ▀▀ {3}▀▀ ▌\s*$/);
-    whole(term.frame());
+    whole(term.frame(), 'sleepy');
   });
 
   it('fits whole in the smallest terminal, over the title when it must', async () => {
     const term = open(sample, 80, 16);
     await term.press(...OPEN_SOON);
-    whole(term.frame());
+    whole(term.frame(), 'sleepy');
     expect(term.frame().split('\n').length).toBeLessThan(16);
   });
 
   it('shows with a list shorter than the screen', () => {
-    whole(open([make('only', 'now', 5 * MB)]).frame());
+    whole(open([make('only', 'now', 5 * MB)]).frame(), 'neutral');
+  });
+
+  it('looks worried on a risky item and neutral on a safe one', async () => {
+    const term = open([make('safe', 'now', 5 * MB), make('risky', 'risk', 5 * MB)]);
+    whole(term.frame(), 'neutral');
+    // group:now, item:safe, group:risk
+    await term.press(DOWN, DOWN);
+    whole(term.frame(), 'worried');
+  });
+
+  it('jumps without moving anything else', () => {
+    const term = mountInTerminal(<Harness items={sample} jump />, { columns: 80, rows: 16 });
+    mounted.push(term.unmount);
+    const { lines, body, rule } = robot(term.frame());
+    expect(lines.every((l) => stringWidth(l) <= 80)).toBe(true);
+    expect(rule).not.toContain('▀');
+    expect(body[0]).toContain('▗▄▄▄█▄▄▄▖');
   });
 });
