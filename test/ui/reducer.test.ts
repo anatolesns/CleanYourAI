@@ -224,6 +224,7 @@ describe('reducer: interrupt and back', () => {
     expect(cancelled.cursor).toBe(at.cursor);
     const cleaned = reducer(clean, { type: 'cleanClosed', cleaned: true }, []);
     expect(cleaned).toMatchObject({ screen: { name: 'main' }, selected: {} });
+    expect([cancelled.cleans, cleaned.cleans]).toEqual([clean.cleans, clean.cleans + 1]);
     expect(reducer(at, { type: 'cleanClosed', cleaned: true }, [])).toBe(at);
   });
 

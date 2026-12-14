@@ -5,7 +5,7 @@ import { selectionTotals, truncate } from '../format.js';
 import { useFits } from '../hooks/useFits.js';
 import type { Scan } from '../hooks/useScan.js';
 import { useViewport } from '../hooks/useViewport.js';
-import { BIG, BIG_WIDTH } from '../mascot.js';
+import { BIG_WIDTH, drawMascot, type Pose } from '../mascot.js';
 import type { UiState } from '../state/reducer.js';
 import { rowKey, type Row } from '../state/rows.js';
 import { DETAIL_LINES, DetailPanel } from './DetailPanel.js';
@@ -23,10 +23,12 @@ export function MainScreen({
   scan,
   state,
   rows,
+  pose,
 }: {
   scan: Pick<Scan, 'status' | 'items' | 'skipped' | 'progress' | 'error'>;
   state: UiState;
   rows: Row[];
+  pose: Pose;
 }) {
   const { columns, rows: termRows, fits, narrow } = useFits();
   const { progress, error } = scan;
@@ -43,7 +45,7 @@ export function MainScreen({
     return <NarrowNotice narrow={narrow} />;
   }
   if (scan.status === 'loading' && scan.items.length === 0) {
-    return <Splash scan={scan} columns={columns} rows={termRows} />;
+    return <Splash scan={scan} columns={columns} rows={termRows} mascot={drawMascot(pose)} />;
   }
 
   // every line above the detail rule; the robot's body takes the right end of the last ones
@@ -91,7 +93,8 @@ export function MainScreen({
           };
     }),
   ];
-  const body = BIG.slice(0, -1);
+  const mascot = drawMascot(pose);
+  const body = mascot.slice(0, -1);
   const first = lines.length - body.length;
   const beside = columns - 2 - BIG_WIDTH;
   const current = rows[state.cursor];
@@ -111,7 +114,7 @@ export function MainScreen({
       <DetailPanel
         item={current?.kind === 'item' ? current.item : null}
         width={columns}
-        ruleEnd={(BIG.at(-1) ?? '').replaceAll(' ', '─')}
+        ruleEnd={(mascot.at(-1) ?? '').replaceAll(' ', '─')}
       />
       <Footer selection={selection} width={columns} />
     </Box>
