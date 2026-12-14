@@ -116,8 +116,8 @@ describe('MainScreen', () => {
     expect(frame).toContain('◐ Check before deleting');
     expect(frame).toContain('○ Risky: work could be lost');
     expect(frame).toContain('✕ Keep: still needed');
-    expect(frame).toContain('▶ Clean selection (0 items · 0 B)');
-    expect(frame).toContain('▶ Check all online again');
+    expect(frame).toContain('[ Clean selection (0 items · 0 B) ]');
+    expect(frame).toContain('[ Check all online again ]');
   });
 
   it('selects an item with space and updates the selection', async () => {

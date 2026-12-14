@@ -289,7 +289,7 @@ describe('App', () => {
       'the online scan',
     );
     await term.press(SPACE);
-    for (let i = 0; i < 20 && !/> +▶ Clean selection/.test(term.frame()); i++) {
+    for (let i = 0; i < 20 && !/> +\[ Clean selection/.test(term.frame()); i++) {
       await term.press(DOWN);
     }
     await term.press(ENTER);

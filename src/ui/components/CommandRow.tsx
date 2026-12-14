@@ -22,9 +22,14 @@ export function CommandRow({
     'show-skipped': showSkipped ? 'Hide skipped items' : `Show ${plural(skipped, 'skipped item')}`,
     'check-all': 'Check all online again',
   }[command];
+  const cursor = `${active ? '>' : ' '}   `;
+  // Drawn like the buttons of the dialogs, so it reads as something to press
   return (
-    <Text wrap="truncate-end" bold={active}>
-      {truncate(`${active ? '>' : ' '}   ▶ ${label}`, width)}
+    <Text wrap="truncate-end">
+      {cursor}
+      <Text bold={active} inverse={active}>
+        {truncate(`[ ${label} ]`, width - cursor.length)}
+      </Text>
     </Text>
   );
 }
